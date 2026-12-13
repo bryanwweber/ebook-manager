@@ -29,12 +29,14 @@ def run(
     *,
     label: str,
     capture: bool = False,
+    input_text: str | None = None,
 ) -> str:
     LOG.debug("Running %s", label)
     try:
         result = subprocess.run(
             args,
             check=True,
+            input=input_text,
             stdout=subprocess.PIPE if capture else None,
             encoding="utf-8",
         )

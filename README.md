@@ -74,15 +74,22 @@ for metadata field syntax, search expressions, and supported formats.
 Set `backup.remote` to a configured rclone destination such as
 `backup:ebooks/calibre`. For deployment, set `deploy.host` to the ebook server's
 SSH alias or Tailscale hostname, `deploy.path` to an existing absolute library
-directory on the host, and `deploy.container` to the ebook service's Docker
-container name. The SSH identity needs write access to that directory and
-permission to restart the designated container. Keep authentication and host
-key settings in rclone and SSH. The host and laptop both need an rsync version
-that supports `--secluded-args` (also called `--protect-args`).
+directory on the host, and `[deploy.restart]` to your existing GitHub Actions
+workflow. Set `repository` to `OWNER/REPO`, `workflow` to the workflow filename
+or quoted numeric ID, and `ref` to its branch or tag. If the workflow accepts
+inputs, set them in `[deploy.restart.inputs]` using its `workflow_dispatch`
+input names. Move a former `deploy.container` value to a workflow input only
+if the workflow expects a container name.
+
+The SSH identity needs write access to the remote library directory. The host
+and laptop both need an rsync version that supports `--secluded-args` (also
+called `--protect-args`). Install `gh` on the laptop and authenticate with
+`gh auth login` using an account that can dispatch and watch workflow runs in
+the restart repository. Keep credentials in rclone, SSH, and `gh`.
 
 ```sh
 ebook-manager backup  # rclone copy
-ebook-manager deploy  # rsync, then SSH Docker restart
+ebook-manager deploy  # rsync, then dispatch and watch the restart workflow
 ebook-manager sync    # backup, deploy, and restart using one snapshot
 ```
 
@@ -97,5 +104,7 @@ can be retried from a fresh snapshot.
 
 Both transfers copy new or changed files and retain destination-only files.
 Use a read-only mount for ebook services that support one. Rsync delays
-publishing changed files until the end of the transfer, and the service
-restarts after rsync completes.
+publishing changed files until the end of the transfer. After rsync completes,
+Ebook Manager dispatches the restart via `gh api` and waits for that specific
+run via `gh run watch --exit-status`. If the workflow fails, the files have
+already reached the host. Review the run before retrying.

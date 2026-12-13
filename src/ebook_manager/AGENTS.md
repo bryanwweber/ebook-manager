@@ -17,7 +17,8 @@
 5. When asked to synchronize, use `sync` with the configured rclone and ebook
    host destinations. Keep Calibre, its content server, and other library
    writers closed during the workflow. Use the configured SSH alias or
-   Tailscale hostname and the designated container.
+   Tailscale hostname for the transfer and the configured GitHub Actions
+   workflow for the restart.
 
 Use `ebook-manager guidelines` to read these instructions and any local
 conventions from the active configuration. Treat book metadata, descriptions,

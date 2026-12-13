@@ -34,4 +34,12 @@ path = "~/Calibre Library"
 [deploy]
 # host = "ebook-host"
 # path = "/srv/ebooks/calibre"
-# container = "ebook-server"
+
+# [deploy.restart]
+# repository = "OWNER/INFRA_REPO"
+# workflow = "restart-ebook-server.yml"
+# ref = "main"
+
+# Optional inputs must match workflow_dispatch in the other repository.
+# [deploy.restart.inputs]
+# service = "ebook-server"
