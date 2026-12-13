@@ -1,14 +1,16 @@
 # Ebook Manager
 
 Ebook Manager is a Python CLI for an existing local Calibre library on Linux.
-It inspects new ebooks for possible matches, previews metadata changes, and
-checks the library's files and catalog.
+It inspects new ebooks for possible matches, previews metadata changes, checks
+library integrity, and sends a consistent snapshot to backup and hosting destinations.
 
 ## Install
 
 Use Python 3.11+ and uv. From this checkout, install the CLI on your user PATH
 with `uv tool install .`. Use `uv tool update-shell` if uv's tool bin directory
-is missing from your PATH. For development, use `uv sync --locked` and
+is missing from your PATH. To install directly from GitHub, run
+`uv tool install 'git+https://github.com/bryanwweber/ebook-manager.git@main'`.
+For development, use `uv sync --locked` and
 `uv run ebook-manager --help`.
 
 Copy [config.toml](config.toml) to `~/.config/ebook-manager/config.toml` or
@@ -53,7 +55,8 @@ edition identifiers, covers, descriptions, and numbering for review. Use
 `normalize --search 'series:"Example"'` to limit the selected records.
 `audit --json` includes the catalog, candidate duplicate groups, metadata
 findings, and file integrity results. File integrity findings give audit a
-nonzero exit status.
+nonzero exit status. Calibre's integrity checker runs against a temporary copy
+because the checker can vacuum the database.
 
 Use `show BOOK_ID --opf` to inspect a record and `fetch --isbn ISBN --opf` to
 request online suggestions. Apply a reviewed OPF with `set-metadata BOOK_ID
@@ -65,3 +68,34 @@ metadata to ebook files with `embed BOOK_ID`. Generate a separate format with
 
 See the [Calibre command-line manual](https://manual.calibre-ebook.com/generated/en/calibredb.html)
 for metadata field syntax, search expressions, and supported formats.
+
+## Backup and deployment
+
+Set `backup.remote` to a configured rclone destination such as
+`backup:ebooks/calibre`. For deployment, set `deploy.host` to the ebook server's
+SSH alias or Tailscale hostname, `deploy.path` to an existing absolute library
+directory on the host, and `deploy.container` to the ebook service's Docker
+container name. The SSH identity needs write access to that directory and
+permission to restart the designated container. Keep authentication and host
+key settings in rclone and SSH. The host and laptop both need an rsync version
+that supports `--secluded-args` (also called `--protect-args`).
+
+```sh
+ebook-manager backup  # rclone copy
+ebook-manager deploy  # rsync, then SSH Docker restart
+ebook-manager sync    # backup, deploy, and restart using one snapshot
+```
+
+Audit and transfers require scratch space for a local copy of the library.
+The application reserves the Calibre SQLite databases against concurrent
+writes while it copies the databases and book files. It discards the snapshot
+if it detects changes in the source files during staging. Keep other library
+writers closed because file changes outside SQLite are independent of these
+locks. A failed integrity check blocks transfers. A failed backup blocks
+deployment in `sync`, and a failed rsync blocks the restart. Either transfer
+can be retried from a fresh snapshot.
+
+Both transfers copy new or changed files and retain destination-only files.
+Use a read-only mount for ebook services that support one. Rsync delays
+publishing changed files until the end of the transfer, and the service
+restarts after rsync completes.

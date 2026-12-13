@@ -5,10 +5,13 @@ import os
 from pathlib import Path
 import sys
 
+from .backup import backup_destination, backup_library
 from .calibre import Calibre
 from .config import Config, ManagerError, bundled_guidelines, default_config_path
+from .deploy import Deployment
 from .metadata import aliases_for, calibre_fields, import_books, normalization_plan, review_metadata
 from .operations import library_lock
+from .snapshot import finalize_snapshot, library_snapshot
 
 LOG = logging.getLogger(__name__)
 
@@ -85,12 +88,19 @@ def build_parser() -> argparse.ArgumentParser:
     convert = commands.add_parser("convert", help="Convert an ebook to a new output file")
     convert.add_argument("input", type=path_arg)
     convert.add_argument("output", type=path_arg)
+
+    commands.add_parser("backup", help="Copy a verified library snapshot to the rclone remote")
+    commands.add_parser("deploy", help="Deploy a verified snapshot and restart the ebook service")
+    commands.add_parser("sync", help="Back up and deploy a single verified library snapshot")
     return parser
 
 
 def audit_library(calibre: Calibre, as_json: bool) -> int:
-    integrity = calibre.integrity_report()
-    books = calibre.books()
+    scratch = calibre.config.scratch_dir(calibre.library)
+    with library_snapshot(calibre.library, scratch) as snapshot:
+        staged = Calibre(calibre.config, snapshot)
+        integrity = staged.integrity_report()
+        books = staged.books(prefix=calibre.library)
     review, duplicates = review_metadata(books)
     if as_json:
         print_json({"integrity": integrity, "duplicates": duplicates, "review": review, "books": books})
@@ -104,6 +114,25 @@ def audit_library(calibre: Calibre, as_json: bool) -> int:
         for book in review:
             print(f"#{book['id']} {book['title']!r} ({', '.join(book['issues'])})")
     return int(bool(integrity))
+
+
+def transfer_library(calibre: Calibre, command: str) -> int:
+    config = calibre.config
+    remote = backup_destination(config) if command in {"backup", "sync"} else None
+    deployment = Deployment.from_config(config) if command in {"deploy", "sync"} else None
+
+    with library_snapshot(calibre.library, config.scratch_dir(calibre.library)) as snapshot:
+        findings = Calibre(config, snapshot).integrity_report()
+        if findings:
+            for row in findings:
+                LOG.error("%s", " | ".join(repr(value) for value in row))
+            raise ManagerError("Resolve the library integrity findings before transferring")
+        finalize_snapshot(snapshot)
+        if remote is not None:
+            backup_library(snapshot, remote)
+        if deployment is not None:
+            deployment.publish(snapshot)
+    return 0
 
 
 def normalize_library(calibre: Calibre, search: str | None, apply: bool) -> int:
@@ -168,6 +197,8 @@ def run_command(args: argparse.Namespace, calibre: Calibre) -> int:
         case "convert":
             require_new_output(args.output, calibre.library)
             calibre.tool("ebook-convert", str(required_file(args.input)), str(args.output))
+        case "backup" | "deploy" | "sync":
+            return transfer_library(calibre, args.command)
         case _:
             raise ManagerError(f"Unknown command {args.command!r}")
     return 0

@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
@@ -22,6 +23,8 @@ class Calibre:
         self.library = library
 
     def db(self, command: str, *args: str, capture: bool = False) -> str:
+        if "CALIBRE_OVERRIDE_DATABASE_PATH" in os.environ:
+            raise ManagerError("Unset CALIBRE_OVERRIDE_DATABASE_PATH to use the configured library")
         return run(
             [*self.config.command("calibredb"), command, "--with-library", str(self.library), *args],
             label=f"calibredb {command}",
@@ -31,10 +34,12 @@ class Calibre:
     def tool(self, name: str, *args: str, capture: bool = False) -> str:
         return run([*self.config.command(name), *args], label=name, capture=capture)
 
-    def books(self, search: str | None = None) -> list[dict]:
+    def books(self, search: str | None = None, *, prefix: Path | None = None) -> list[dict]:
         args = ["--for-machine", "--fields", ",".join(BOOK_FIELDS), "--ascending", "--sort-by", "id"]
         if search is not None:
             args.extend(["--search", search])
+        if prefix is not None:
+            args.extend(["--prefix", str(prefix)])
         try:
             books = json.loads(self.db("list", *args, capture=True))
         except (ValueError, TypeError) as error:
