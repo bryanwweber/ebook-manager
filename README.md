@@ -67,5 +67,4 @@ reader authorization or return loans.
 ## Development
 
 Use `uv sync --locked --extra acsm`, `uv run --locked --extra acsm python -m
-unittest discover -s tests -v` and `uv build`. The packaged workflow guidance is available through
-`ebook-manager guidelines`.
+unittest discover -s tests -v` and `uv build`.

@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import sqlite3
 
-from .config import Config, ManagerError, bundled_guidelines, default_config_path
+from .config import Config, ManagerError, default_config_path
 from .inbox import run_intake
 from .worker import run_worker, health
 
@@ -17,7 +17,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--config", type=Path, help="TOML configuration file")
     parser.add_argument("-v", "--verbose", action="store_true", help="Log external operations")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("guidelines", help="Show packaged and local operating instructions")
 
     commands.add_parser("import-inbox", help="Reconcile the synchronized inbox into native storage")
     commands.add_parser("worker", help="Continuously reconcile the native inbox")
@@ -44,13 +43,7 @@ def main() -> int:
     configured = args.config or os.environ.get("EBOOK_MANAGER_CONFIG")
     config_path = Path(configured).expanduser() if configured else default_config_path()
     try:
-        if args.command == "guidelines" and not configured and not config_path.exists():
-            print(bundled_guidelines(), end="")
-            return 0
         config = Config(config_path)
-        if args.command == "guidelines":
-            print(config.guidelines, end="")
-            return 0
         if args.command == "worker":
             return run_worker(config)
         if args.command == "health":
