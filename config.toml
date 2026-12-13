@@ -43,3 +43,11 @@ path = "~/Calibre Library"
 # Optional inputs must match workflow_dispatch in the other repository.
 # [deploy.restart.inputs]
 # service = "ebook-server"
+
+# Native intake uses separate storage from the legacy Calibre library.
+# [intake]
+# inbox = "~/Ebooks/inbox"
+# state = "~/.local/state/ebook-manager/intake"
+# library = "~/Ebooks/native"
+# release = "~/.local/share/ebook-manager/ACSM_Input_v0.1.1.zip"
+# activation = "~/.local/share/ebook-manager/activation"

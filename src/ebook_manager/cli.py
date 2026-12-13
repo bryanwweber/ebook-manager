@@ -4,11 +4,13 @@ import logging
 import os
 from pathlib import Path
 import sys
+import sqlite3
 
 from .backup import backup_destination, backup_library
 from .calibre import Calibre
 from .config import Config, ManagerError, bundled_guidelines, default_config_path
 from .deploy import Deployment
+from .inbox import run_intake
 from .metadata import aliases_for, calibre_fields, import_books, normalization_plan, review_metadata
 from .operations import library_lock
 from .snapshot import finalize_snapshot, library_snapshot
@@ -46,6 +48,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-v", "--verbose", action="store_true", help="Log external operations")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("guidelines", help="Show packaged and local operating instructions")
+
+    commands.add_parser("import-inbox", help="Reconcile the synchronized inbox into native storage")
+    jobs = commands.add_parser("jobs", help="Inspect or retry native intake jobs")
+    actions = jobs.add_subparsers(dest="action", required=True)
+    actions.add_parser("list")
+    actions.add_parser("retry").add_argument("id")
 
     add = commands.add_parser("import", help="Check for existing editions and import ebook files")
     add.add_argument("files", nargs="+", type=path_arg)
@@ -217,10 +225,12 @@ def main() -> int:
         if args.command == "guidelines":
             print(config.guidelines, end="")
             return 0
+        if args.command in {"import-inbox", "jobs"}:
+            return run_intake(config, args)
         library = config.library()
         with library_lock(library):
             return run_command(args, Calibre(config, library))
-    except (ManagerError, OSError, ValueError) as error:
+    except (ManagerError, OSError, ValueError, sqlite3.Error) as error:
         LOG.error("%s", error)
         return 1
     except KeyboardInterrupt:
