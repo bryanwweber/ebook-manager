@@ -14,7 +14,7 @@ from lxml import etree
 
 from .config import ManagerError
 from .fulfillment import fulfill
-from .native import commit, digest, inspect
+from .native import commit, digest, inspect, series_membership
 from .operations import library_lock
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS jobs (
@@ -71,7 +71,7 @@ def process(db, row, state, library, config):
     folder = state / job
     source = folder / "source"
     try:
-        kind, title, authors = inspect(source)
+        kind, title, authors, series = inspect(source)
         if kind == "acsm":
             attempt = folder / f"attempt-{row['attempts']}"
             ready = attempt / "ready"
@@ -93,11 +93,11 @@ def process(db, row, state, library, config):
             if len(outputs) != 1 or outputs[0].is_symlink() or not outputs[0].is_file():
                 raise ManagerError("Invalid fulfillment output")
             source = outputs[0]
-            kind, title, authors = inspect(source)
+            kind, title, authors, series = inspect(source)
             if kind not in {"pdf", "epub"}:
                 raise ManagerError("Fulfillment produced an unsupported format")
             set_state(db, job, "fulfilled")
-        book = commit(library, source, kind, title, authors, job)
+        book = commit(library, source, kind, title, authors, series, job)
         metadata = json.loads((library / "books" / book / "metadata.json").read_text())
         needs_review = not metadata["title"] or not metadata["authors"]
         if not needs_review:
@@ -150,11 +150,14 @@ def run_intake(config, args, stopping=lambda: False):
             if args.action == "list":
                 print(json.dumps([dict(row) for row in pending]))
                 return 0
-            match = next((row for row in pending if row["id"] == args.id), None)
+            match = db.execute("SELECT book_id FROM jobs WHERE id=? AND state IN ('review-required', 'committed')", (args.id,)).fetchone()
             if match is None:
-                raise ManagerError("Expected a job awaiting metadata review")
+                raise ManagerError("Expected a committed book or a job awaiting review")
             sidecar = library / "books" / match["book_id"] / "metadata.json"
             metadata = json.loads(sidecar.read_text())
+            if args.series is not None:
+                metadata["series"] = [series_membership(*item) for item in args.series]
+                metadata["locked_fields"] = sorted(set(metadata["locked_fields"]) | {"series"})
             if args.title:
                 metadata["title"] = args.title.strip()
             if args.author:

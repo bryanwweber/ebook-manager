@@ -9,10 +9,13 @@ leaves synchronized sources in place to preserve the Android copy.
 ## Container deployment
 
 Build with `docker build -t ebook-manager .`. The image entry point is
-`ebook-manager` and its default command is `worker`. Use one replica, a
+`ebook-manager` and its default command is `serve`. Use one replica, a
 restart policy of `unless-stopped`, and a stop grace period of at least four
 minutes so the current fulfillment can finish. Outbound HTTPS is needed for
-fulfillment. The worker has no HTTP listener or Docker socket dependency.
+fulfillment. FastAPI serves OPDS on port 8080 in the same process as the background intake loop.
+Run one Uvicorn worker. Route Caddy to this port over the private deployment
+network and restrict the entire endpoint (including downloads) to authorized
+readers. The application itself does not authenticate requests.
 
 Version tags such as `v0.2.0` publish an amd64/arm64 image to
 `ghcr.io/bryanwweber/ebook-manager` after both architecture smoke checks pass.
@@ -33,8 +36,7 @@ at /etc/ebook-manager/config.toml, which can be overridden with a read-only moun
 
 Mount the state, library and activation directories with ownership appropriate
 for the worker. Share only the inbox with Syncthing. Keep the existing Calibre
-endpoint available during migration. This worker does not yet serve OPDS or
-perform retention-aware backup of native books.
+endpoint available during migration. Native backup remains a separate planned operation.
 
 ## ACSM enrollment
 
@@ -68,3 +70,26 @@ reader authorization or return loans.
 
 Use `uv sync --locked --extra acsm`, `uv run --locked --extra acsm python -m
 unittest discover -s tests -v` and `uv build`.
+
+
+## Reader catalog
+
+Point a reader at `/opds/index.xml` on the private service hostname. The OPDS
+1.2 catalog offers recent additions, titles, authors and series, with 50 entries
+per page. A request reads committed job IDs and their current JSON sidecars.
+Review-pending books are excluded until approved. Ebook downloads use stable
+book IDs and stream the stored EPUB or PDF unchanged. Feed reads scan the
+committed sidecars, so catalog cost grows with collection size.
+
+New EPUB imports extract EPUB 3 series collections and Calibre-style series
+metadata. Series feeds sort positions numerically and put unnumbered titles
+last. Older sidecars without series remain browsable by title and author.
+Use the job ID from `jobs list` to set or replace a book's memberships,
+including after approval. Repeat `--series` for a subseries.
+
+```sh
+docker compose exec ebook-manager ebook-manager review apply JOB_ID --series "Example Series" 1.5
+```
+
+No publication volume or container restart is required. For intake alone the
+`worker` command is still available.

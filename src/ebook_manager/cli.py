@@ -21,6 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("import-inbox", help="Reconcile the synchronized inbox into native storage")
     commands.add_parser("worker", help="Continuously reconcile the native inbox")
     commands.add_parser("health", help="Check worker storage and the job ledger")
+    commands.add_parser("serve", help="Serve the OPDS catalog and run intake")
     jobs = commands.add_parser("jobs", help="Inspect or retry native intake jobs")
     actions = jobs.add_subparsers(dest="action", required=True)
     actions.add_parser("list")
@@ -34,6 +35,8 @@ def build_parser() -> argparse.ArgumentParser:
     apply_review.add_argument("--title")
     apply_review.add_argument("--author", action="append", help="Repeat in reading order")
 
+    apply_review.add_argument("--series", nargs="+", action="append", metavar="VALUE",
+                              help="Replace memberships with NAME [POSITION], repeat per series")
     return parser
 
 
@@ -44,6 +47,13 @@ def main() -> int:
     config_path = Path(configured).expanduser() if configured else default_config_path()
     try:
         config = Config(config_path)
+        if args.command == "serve":
+            import uvicorn
+            from .opds import application
+            uvicorn.run(application(config), host="0.0.0.0", port=8080)
+            return 0
+        if args.command == "review" and args.action == "apply" and any(len(v) > 2 for v in args.series or []):
+            raise ManagerError("Each --series takes NAME and an optional numeric POSITION")
         if args.command == "worker":
             return run_worker(config)
         if args.command == "health":

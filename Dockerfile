@@ -12,6 +12,7 @@ COPY --from=build /app/.venv /app/.venv
 COPY config.toml /etc/ebook-manager/config.toml
 ENV PATH="/app/.venv/bin:${PATH}" EBOOK_MANAGER_CONFIG=/etc/ebook-manager/config.toml PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 USER 10001:10001
-HEALTHCHECK --start-period=60s --interval=60s CMD ["ebook-manager", "health"]
+HEALTHCHECK --start-period=60s --interval=60s CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/health', timeout=5).close()"]
 ENTRYPOINT ["ebook-manager"]
-CMD ["worker"]
+EXPOSE 8080
+CMD ["serve"]

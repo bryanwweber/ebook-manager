@@ -1,6 +1,7 @@
 """Container entry points for native ingestion."""
 from argparse import Namespace
 from contextlib import closing
+import logging
 import os
 import signal
 import sqlite3
@@ -10,16 +11,20 @@ from .config import ManagerError
 from .inbox import run_intake
 
 
-def run_worker(config):
+def run_worker(config, stopped=None):
     interval = config.table("intake").get("poll_seconds", 60)
     if type(interval) is not int or interval < 1:
         raise ManagerError("intake.poll_seconds must be a positive integer")
-    stopped = Event()
-    for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda *_: stopped.set())
+    if stopped is None:
+        stopped = Event()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(sig, lambda *_: stopped.set())
     while not stopped.is_set():
         # Quarantined jobs are reported by each scan and need operator review.
-        run_intake(config, Namespace(command="import-inbox"), stopped.is_set)
+        try:
+            run_intake(config, Namespace(command="import-inbox"), stopped.is_set)
+        except (ManagerError, OSError, sqlite3.Error):
+            logging.exception("Inbox scan failed")
         stopped.wait(interval)
     return 0
 
