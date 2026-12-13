@@ -1,0 +1,37 @@
+# Copy this template to ~/.config/ebook-manager/config.toml and edit the values.
+[library]
+path = "~/Calibre Library"
+# scratch_dir = "~/.cache/ebook-manager"
+
+[calibre]
+# The defaults use the native commands on PATH. For Flatpak, configure each
+# command prefix and grant access to the library, inbox, and scratch directory.
+# calibredb = ["flatpak", "run", "--command=calibredb", "com.calibre_ebook.calibre"]
+# ebook-meta = ["flatpak", "run", "--command=ebook-meta", "com.calibre_ebook.calibre"]
+# fetch-ebook-metadata = ["flatpak", "run", "--command=fetch-ebook-metadata", "com.calibre_ebook.calibre"]
+# ebook-convert = ["flatpak", "run", "--command=ebook-convert", "com.calibre_ebook.calibre"]
+
+[metadata]
+# Optional Markdown file with local conventions, relative to this config file.
+# guidelines = "AGENTS.md"
+# Exact aliases matched case-insensitively after whitespace and Unicode cleanup.
+# [metadata.aliases.authors]
+# "Jane Q Doe" = "Jane Q. Doe"
+# [metadata.aliases.author_sort]
+# "Doe, Jane" = "Doe, Jane Q."
+# [metadata.aliases.title]
+# "Example title: a subtitle" = "Example Title: A Subtitle"
+# [metadata.aliases.series]
+# "The Example Series" = "Example Series"
+# [metadata.aliases.tags]
+# "Sci-Fi" = "Science Fiction"
+# [metadata.aliases.publisher]
+# "Example Pub." = "Example Publishing"
+
+[backup]
+# remote = "backup:ebooks/calibre"
+
+[deploy]
+# host = "ebook-host"
+# path = "/srv/ebooks/calibre"
+# container = "ebook-server"
