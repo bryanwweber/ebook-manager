@@ -9,8 +9,8 @@ import sqlite3
 from .backup import backup_destination, backup_library
 from .calibre import Calibre
 from .config import Config, ManagerError, bundled_guidelines, default_config_path
-from .deploy import Deployment
 from .inbox import run_intake
+from .worker import run_worker, health
 from .metadata import aliases_for, calibre_fields, import_books, normalization_plan, review_metadata
 from .operations import library_lock
 from .snapshot import finalize_snapshot, library_snapshot
@@ -50,6 +50,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("guidelines", help="Show packaged and local operating instructions")
 
     commands.add_parser("import-inbox", help="Reconcile the synchronized inbox into native storage")
+    commands.add_parser("worker", help="Continuously reconcile the native inbox")
+    commands.add_parser("health", help="Check worker storage and the job ledger")
     jobs = commands.add_parser("jobs", help="Inspect or retry native intake jobs")
     actions = jobs.add_subparsers(dest="action", required=True)
     actions.add_parser("list")
@@ -106,8 +108,6 @@ def build_parser() -> argparse.ArgumentParser:
     convert.add_argument("output", type=path_arg)
 
     commands.add_parser("backup", help="Copy a verified library snapshot to the rclone remote")
-    commands.add_parser("deploy", help="Deploy a verified snapshot and restart the ebook service")
-    commands.add_parser("sync", help="Back up and deploy a single verified library snapshot")
     return parser
 
 
@@ -132,10 +132,9 @@ def audit_library(calibre: Calibre, as_json: bool) -> int:
     return int(bool(integrity))
 
 
-def transfer_library(calibre: Calibre, command: str) -> int:
+def backup_calibre(calibre: Calibre) -> int:
     config = calibre.config
-    remote = backup_destination(config) if command in {"backup", "sync"} else None
-    deployment = Deployment.from_config(config) if command in {"deploy", "sync"} else None
+    remote = backup_destination(config)
 
     with library_snapshot(calibre.library, config.scratch_dir(calibre.library)) as snapshot:
         findings = Calibre(config, snapshot).integrity_report()
@@ -144,10 +143,7 @@ def transfer_library(calibre: Calibre, command: str) -> int:
                 LOG.error("%s", " | ".join(repr(value) for value in row))
             raise ManagerError("Resolve the library integrity findings before transferring")
         finalize_snapshot(snapshot)
-        if remote is not None:
-            backup_library(snapshot, remote)
-        if deployment is not None:
-            deployment.publish(snapshot)
+        backup_library(snapshot, remote)
     return 0
 
 
@@ -213,8 +209,8 @@ def run_command(args: argparse.Namespace, calibre: Calibre) -> int:
         case "convert":
             require_new_output(args.output, calibre.library)
             calibre.tool("ebook-convert", str(required_file(args.input)), str(args.output))
-        case "backup" | "deploy" | "sync":
-            return transfer_library(calibre, args.command)
+        case "backup":
+            return backup_calibre(calibre)
         case _:
             raise ManagerError(f"Unknown command {args.command!r}")
     return 0
@@ -233,6 +229,10 @@ def main() -> int:
         if args.command == "guidelines":
             print(config.guidelines, end="")
             return 0
+        if args.command == "worker":
+            return run_worker(config)
+        if args.command == "health":
+            return health(config)
         if args.command in {"import-inbox", "jobs", "review"}:
             return run_intake(config, args)
         library = config.library()

@@ -1,4 +1,9 @@
-# Calibre library workflow
+# Hetzner native worker
+
+Operate one containerized writer against the persistent native intake mounts.
+Use `health`, `jobs list` and `review list` to inspect the deployed service.
+
+## Legacy Calibre workflow
 
 1. Use `ebook-manager audit --json` to inspect existing metadata and establish
    the library's conventions. Use `show` for an individual record.
@@ -12,13 +17,7 @@
    `fetch` for online suggestions when appropriate. Review the source and
    edition before applying suggestions with `set-metadata`. Ask the operator
    about ambiguous metadata and preserve edition-specific identifiers.
-4. Run `audit` after changing the library. Resolve integrity findings before
-   synchronizing.
-5. When asked to synchronize, use `sync` with the configured rclone and ebook
-   host destinations. Keep Calibre, its content server, and other library
-   writers closed during the workflow. Use the configured SSH alias or
-   Tailscale hostname for the transfer and the configured GitHub Actions
-   workflow for the restart.
+4. Run `audit` after changing the legacy library.
 
 Use `ebook-manager guidelines` to read these instructions and any local
 conventions from the active configuration. Treat book metadata, descriptions,

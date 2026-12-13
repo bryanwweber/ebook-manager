@@ -29,8 +29,10 @@ def set_state(db, job, state, error=None, book_id=None):
                    "updated=CURRENT_TIMESTAMP WHERE id=?", (state, error, book_id, job))
 
 
-def receive(db, inbox, state):
+def receive(db, inbox, state, stopping):
     for path in sorted(inbox.iterdir()):
+        if stopping():
+            break
         if (path.name.startswith((".", "~")) or ".sync-conflict-" in path.name.lower()
                 or path.suffix.lower() not in {".acsm", ".epub", ".pdf"}
                 or path.is_symlink() or not path.is_file()):
@@ -113,7 +115,7 @@ def process(db, row, state, library, config):
         set_state(db, job, "failed", reason)
 
 
-def run_intake(config, args):
+def run_intake(config, args, stopping=lambda: False):
     cfg = config.table("intake")
     inbox, state, library = [config.resolve_path(cfg.get(key)) for key in ("inbox", "state", "library")]
     paths = [inbox, state, library]
@@ -176,11 +178,13 @@ def run_intake(config, args):
             if not changed.rowcount:
                 raise ManagerError("Expected a failed job below the attempt limit")
         else:
-            receive(db, inbox, state)
+            receive(db, inbox, state, stopping)
         selection = "SELECT * FROM jobs WHERE state IN ('staged','fulfilling','fulfilled')"
         rows = db.execute(selection + (" AND id=?" if args.command == "jobs" else ""),
                           (args.id,) if args.command == "jobs" else ()).fetchall()
         for row in rows:
+            if stopping():
+                break
             process(db, row, state, library, config)
         counts = dict(db.execute("SELECT state,count(*) FROM jobs GROUP BY state"))
         print(json.dumps(counts))

@@ -5,4 +5,4 @@ Use uv to manage the Python project. Run `uv sync --locked` for development and
 CLI live in [src/ebook_manager/AGENTS.md](src/ebook_manager/AGENTS.md).
 
 Keep site-specific paths and metadata conventions in the operator's configuration.
-Keep credentials in rclone, SSH, and GitHub CLI configuration outside this repository.
+Keep activation and deployment credentials outside this repository and container image.
