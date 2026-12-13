@@ -39,27 +39,3 @@ class Config:
         if not isinstance(value, str) or not value.strip():
             raise ManagerError("Configured paths must be nonempty strings")
         return (self.path.parent / Path(value).expanduser()).resolve()
-
-    def library(self) -> Path:
-        library = self.resolve_path(self.table("library").get("path"))
-        if not (library / "metadata.db").is_file():
-            raise ManagerError(f"Calibre metadata.db was not found in {library}")
-        if (library / "metadata.db").is_symlink():
-            raise ManagerError(f"Calibre metadata.db must be a regular file in {library}")
-        return library
-
-    def scratch_dir(self, library: Path) -> Path:
-        cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-        path = self.resolve_path(self.table("library").get("scratch_dir", str(cache / "ebook-manager")))
-        if path == library or path.is_relative_to(library):
-            raise ManagerError("library.scratch_dir must be outside the Calibre library")
-        path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        return path
-
-    def command(self, name: str) -> list[str]:
-        value = self.table("calibre").get(name, [name])
-        if not isinstance(value, list) or not value or not all(
-            isinstance(item, str) and item for item in value
-        ):
-            raise ManagerError(f"calibre.{name} must be a nonempty array of command arguments")
-        return value

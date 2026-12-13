@@ -1,14 +1,9 @@
 from contextlib import contextmanager
 import fcntl
-import logging
 import os
 from pathlib import Path
-import subprocess
 
 from .config import ManagerError
-
-LOG = logging.getLogger(__name__)
-
 
 @contextmanager
 def library_lock(library: Path):
@@ -22,24 +17,3 @@ def library_lock(library: Path):
         yield
     finally:
         os.close(fd)
-
-
-def run(
-    args: list[str],
-    *,
-    label: str,
-    capture: bool = False,
-) -> str:
-    LOG.debug("Running %s", label)
-    try:
-        result = subprocess.run(
-            args,
-            check=True,
-            stdout=subprocess.PIPE if capture else None,
-            encoding="utf-8",
-        )
-    except FileNotFoundError as error:
-        raise ManagerError(f"Executable not found: {args[0]} ({label})") from error
-    except subprocess.CalledProcessError as error:
-        raise ManagerError(f"{label} exited with status {error.returncode}") from error
-    return result.stdout or ""

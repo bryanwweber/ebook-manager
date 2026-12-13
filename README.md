@@ -64,11 +64,8 @@ fulfillment. Unattended scans skip failed jobs. Acquisition defaults to unknown.
 A PDF or conflicting edition can require review. New imports do not establish
 reader authorization or return loans.
 
-## Development and migration
+## Development
 
 Use `uv sync --locked --extra acsm`, `uv run --locked --extra acsm python -m
-unittest discover -s tests -v` and `uv build`. The legacy Calibre CLI commands
-remain available for migration with a separate config specifying `library.path`
-and an environment providing Calibre. The native image only requires the
-intake configuration. The packaged workflow guidance is available through
+unittest discover -s tests -v` and `uv build`. The packaged workflow guidance is available through
 `ebook-manager guidelines`.
