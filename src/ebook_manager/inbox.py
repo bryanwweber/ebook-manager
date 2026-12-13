@@ -2,6 +2,8 @@
 from contextlib import closing
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -35,10 +37,16 @@ def receive(db, inbox, state):
             continue
         # Syncthing renames completed transfers into place. Also detect local edits
         # during copying. Keep the phone's copy intact on bidirectional folders.
+        before = path.stat(follow_symlinks=False)
+        signature = (path.name, before.st_dev, before.st_ino, before.st_size, before.st_ctime_ns)
+        if db.execute("SELECT 1 FROM seen WHERE name=? AND device=? AND inode=? AND size=? AND ctime=?",
+                      signature).fetchone():
+            continue
         with tempfile.TemporaryDirectory(dir=state) as temp:
             staged = Path(temp) / "source"
-            before = path.stat()
-            with path.open("rb") as incoming, staged.open("wb") as output:
+            with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as incoming, staged.open("wb") as output:
+                if not stat.S_ISREG(os.fstat(incoming.fileno()).st_mode):
+                    continue
                 checksum = hashlib.sha256()
                 while block := incoming.read(1024 * 1024):
                     output.write(block)
@@ -53,6 +61,7 @@ def receive(db, inbox, state):
                 staged.rename(folder / "source")
             with db:
                 db.execute("INSERT OR IGNORE INTO jobs(id,state) VALUES (?, 'staged')", (job,))
+                db.execute("INSERT OR REPLACE INTO seen VALUES (?,?,?,?,?)", signature)
 
 
 def process(db, row, state, library, config):
@@ -87,7 +96,17 @@ def process(db, row, state, library, config):
                 raise ManagerError("Fulfillment produced an unsupported format")
             set_state(db, job, "fulfilled")
         book = commit(library, source, kind, title, authors, job)
-        set_state(db, job, "committed" if title and authors else "review-required", book_id=book)
+        metadata = json.loads((library / "books" / book / "metadata.json").read_text())
+        needs_review = not metadata["title"] or not metadata["authors"]
+        if not needs_review:
+            identity = (metadata["title"].casefold(), sorted(a.casefold() for a in metadata["authors"]))
+            for sidecar in (library / "books").glob("*/metadata.json"):
+                if sidecar.parent.name != book:
+                    other = json.loads(sidecar.read_text())
+                    if (other["title"].casefold(), sorted(a.casefold() for a in other["authors"])) == identity:
+                        needs_review = True
+                        break
+        set_state(db, job, "review-required" if needs_review else "committed", book_id=book)
     except (ValueError, OSError, KeyError, etree.XMLSyntaxError, zipfile.BadZipFile,
             subprocess.SubprocessError, ManagerError) as exc:
         reason = str(exc) if isinstance(exc, ManagerError) else type(exc).__name__
@@ -116,6 +135,37 @@ def run_intake(config, args):
     with library_lock(state), library_lock(library), closing(sqlite3.connect(state / "jobs.sqlite")) as db:
         db.row_factory = sqlite3.Row
         db.execute(SCHEMA)
+        db.execute("CREATE TABLE IF NOT EXISTS seen (name TEXT PRIMARY KEY, device INTEGER, "
+                   "inode INTEGER, size INTEGER, ctime INTEGER)")
+        # A staged source can survive a crash between rename and ledger insert.
+        with db:
+            for folder in state.iterdir():
+                if (len(folder.name) == 64 and all(c in "0123456789abcdef" for c in folder.name)
+                        and (folder / "source").is_file()):
+                    db.execute("INSERT OR IGNORE INTO jobs(id,state) VALUES (?, 'staged')", (folder.name,))
+        if args.command == "review":
+            pending = db.execute("SELECT id,book_id FROM jobs WHERE state='review-required'").fetchall()
+            if args.action == "list":
+                print(json.dumps([dict(row) for row in pending]))
+                return 0
+            match = next((row for row in pending if row["id"] == args.id), None)
+            if match is None:
+                raise ManagerError("Expected a job awaiting metadata review")
+            sidecar = library / "books" / match["book_id"] / "metadata.json"
+            metadata = json.loads(sidecar.read_text())
+            if args.title:
+                metadata["title"] = args.title.strip()
+            if args.author:
+                metadata["authors"] = [name.strip() for name in args.author]
+            if not metadata["title"] or not metadata["authors"] or not all(metadata["authors"]):
+                raise ManagerError("Provide a title and at least one author for this record")
+            metadata["locked_fields"] = sorted(set(metadata["locked_fields"]) | {"title", "authors"})
+            with tempfile.NamedTemporaryFile("w", dir=sidecar.parent, delete=False) as edited:
+                json.dump(metadata, edited, ensure_ascii=False, indent=2)
+            Path(edited.name).replace(sidecar)
+            set_state(db, args.id, "committed")
+            print(json.dumps({"book_id": match["book_id"], "state": "committed"}))
+            return 0
         if args.command == "jobs":
             if args.action == "list":
                 print(json.dumps([dict(row) for row in db.execute("SELECT * FROM jobs ORDER BY created,id")]))

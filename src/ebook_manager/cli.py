@@ -55,6 +55,14 @@ def build_parser() -> argparse.ArgumentParser:
     actions.add_parser("list")
     actions.add_parser("retry").add_argument("id")
 
+    review = commands.add_parser("review", help="Review native book metadata")
+    review_actions = review.add_subparsers(dest="action", required=True)
+    review_actions.add_parser("list")
+    apply_review = review_actions.add_parser("apply")
+    apply_review.add_argument("id", help="Intake job ID")
+    apply_review.add_argument("--title")
+    apply_review.add_argument("--author", action="append", help="Repeat in reading order")
+
     add = commands.add_parser("import", help="Check for existing editions and import ebook files")
     add.add_argument("files", nargs="+", type=path_arg)
     add.add_argument("--dry-run", action="store_true", help="Preview imports and matches")
@@ -225,7 +233,7 @@ def main() -> int:
         if args.command == "guidelines":
             print(config.guidelines, end="")
             return 0
-        if args.command in {"import-inbox", "jobs"}:
+        if args.command in {"import-inbox", "jobs", "review"}:
             return run_intake(config, args)
         library = config.library()
         with library_lock(library):

@@ -1,0 +1,7 @@
+[Unit]
+Description=Reconcile the synchronized ebook inbox
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/ebook-manager import-inbox
+UMask=0077

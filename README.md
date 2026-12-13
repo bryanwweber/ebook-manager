@@ -108,3 +108,60 @@ publishing changed files until the end of the transfer. After rsync completes,
 Ebook Manager dispatches the restart via `gh api` and waits for that specific
 run via `gh run watch --exit-status`. If the workflow fails, the files have
 already reached the host. Review the run before retrying.
+
+## Native intake on Aurora
+
+Enable the example `[intake]` table in config.toml and create the inbox before
+pairing it with Android. Only the inbox is shared with Syncthing. The worker
+retains the source there so processing does not propagate phone deletions.
+Use separate private paths for job state, the native library and authorization.
+The existing Calibre commands still target the legacy library. Native intake
+requires no Calibre binaries and never sends new content to the legacy backup.
+
+Install the optional fulfillment dependencies with `uv tool install '.[acsm]'`
+from this checkout. Download the complete `ACSM_Input_v0.1.1.zip` asset from
+[upstream](https://github.com/Leseratte10/acsm-calibre-plugin/releases/tag/v0.1.1)
+to the configured release path. The adapter checks its SHA-256 digest and
+extracts the complete GPLv3 archive privately for each attempt. This package
+does not redistribute the plugin. For enrollment, extract a separate copy and
+follow the release README's standalone ByteBooks registration instructions
+interactively. Keep activation.xml, device.xml and devicesalt in a directory
+owned by the worker with mode 0700. Existing Adobe activations require checking
+against the upstream ByteBooks migration instructions.
+
+Run `ebook-manager import-inbox` to reconcile completed inputs. Files are
+recognized by content. EPUB title and author information comes from its package
+document. PDFs receive basic signature checks and require metadata review.
+Inspect receipts with `ebook-manager jobs list`; a failed job retains its
+private source. Check the account before explicitly running `jobs retry ID`
+after an uncertain fulfillment. Automatic polling skips failures, and the
+worker limits fulfillment to three attempts per input digest. Recovery reuses
+confirmed output and imports identical bytes once. Use `review list` and
+`review apply ID --title TITLE --author AUTHOR` to approve a separate edition
+or supply missing metadata. Repeat the author option in reading order.
+
+Native books live under `books/BOOK_ID/` with original bytes and metadata.json.
+Acquisition defaults to unknown. Keep this private collection and intake state
+outside ordinary backups and web roots until publication and retention policies
+are configured. Fulfillment does not return a loan or authorize a reader.
+
+For unattended laptop use, copy systemd/ebook-manager-intake.{service,timer}
+to ~/.config/systemd/user/, adjust ExecStart if the uv tool bin directory is
+custom, then run `systemctl --user daemon-reload` and
+`systemctl --user enable --now ebook-manager-intake.timer`. Configure user
+lingering if the timer must run while logged out. Review receipts with the CLI
+and service failures with `journalctl --user -u ebook-manager-intake.service`.
+
+### Migration checkpoint
+
+The first milestone ends at private native ingestion. Inventory on the actual
+Aurora machine still needs to establish installed plugins beyond ACSM Input,
+custom columns, format counts, library size, Syncthing folder mode, backup
+destination, and reader support for protected EPUB/PDF and OPDS. Validate a
+completed phone transfer, a service restart and an authorized reader before
+cutover. The native index, read-only Calibre migration, OPDS generations,
+retention-aware backup and server deployment belong to subsequent phases.
+Production remains managed in apps-deploy and requires separate approval.
+
+Run the synthetic intake checks with
+`uv run --locked --extra acsm python -m unittest discover -s tests -v`.
