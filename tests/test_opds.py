@@ -89,6 +89,17 @@ class Catalog(unittest.TestCase):
                 revised = feed(link).find(NS + "entry")
                 self.assertEqual(revised.findtext(NS + "title"), "1.5 · Revised")
                 self.assertEqual(revised.find(NS + "link").get("href"), download)
+                rename = build_parser().parse_args(["series", "rename", "A & B", "Renamed series"])
+                run_intake(Config(config), rename)
+                renamed, = feed("/opds/series").findall(NS + "entry")
+                self.assertEqual(renamed.findtext(NS + "title"), "Renamed series")
+                self.assertEqual(renamed.find(NS + "link").get("href"), link)
+                self.assertEqual(feed(link).findtext(NS + "title"), "Renamed series")
+                edit = build_parser().parse_args(
+                    ["review", "apply", job, "--series", "Renamed series", "1.5"]
+                )
+                run_intake(Config(config), edit)
+                self.assertEqual(len(feed(link).findall(NS + "entry")), 2)
                 pending = next(p.parent.name for p in (root / "library/books").glob("*/book.pdf"))
                 for private in [f"/books/{pending}/book.pdf", download.replace("book.epub", "metadata.json")]:
                     with self.assertRaises(HTTPError) as error:

@@ -27,6 +27,11 @@ def build_parser() -> argparse.ArgumentParser:
     actions.add_parser("list")
     actions.add_parser("retry").add_argument("id")
 
+    series = commands.add_parser("series", help="Manage OPDS series")
+    rename = series.add_subparsers(dest="action", required=True).add_parser("rename")
+    rename.add_argument("old_name")
+    rename.add_argument("new_name")
+
     review = commands.add_parser("review", help="Review native book metadata")
     review_actions = review.add_subparsers(dest="action", required=True)
     review_actions.add_parser("list")

@@ -91,5 +91,9 @@ including after approval. Repeat `--series` for a subseries.
 docker compose exec ebook-manager ebook-manager review apply JOB_ID --series "Example Series" 1.5
 ```
 
-No publication volume or container restart is required. For intake alone the
+Rename a whole series with
+`ebook-manager series rename "Old Name" "New Name"`. Its existing OPDS URL
+keeps working, and future imports using either name join the same series.
+Use `review apply --series` to move individual books between series or change
+their reading positions. For intake alone the
 `worker` command is still available.

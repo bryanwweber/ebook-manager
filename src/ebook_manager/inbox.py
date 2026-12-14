@@ -16,6 +16,7 @@ from .config import ManagerError
 from .fulfillment import fulfill
 from .native import commit, digest, inspect, series_membership
 from .operations import library_lock
+from .series import rename_series
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
@@ -145,6 +146,10 @@ def run_intake(config, args, stopping=lambda: False):
                 if (len(folder.name) == 64 and all(c in "0123456789abcdef" for c in folder.name)
                         and (folder / "source").is_file()):
                     db.execute("INSERT OR IGNORE INTO jobs(id,state) VALUES (?, 'staged')", (folder.name,))
+        if args.command == "series":
+            series_id = rename_series(library, args.old_name, args.new_name)
+            print(json.dumps({"series_id": series_id}))
+            return 0
         if args.command == "review":
             pending = db.execute("SELECT id,book_id FROM jobs WHERE state='review-required'").fetchall()
             if args.action == "list":

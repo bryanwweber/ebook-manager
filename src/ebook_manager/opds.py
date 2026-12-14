@@ -12,6 +12,7 @@ from lxml import etree as xml
 import sqlite3
 
 from .config import ManagerError
+from .series import series_aliases
 from .worker import health, run_worker
 
 ATOM = "http://www.w3.org/2005/Atom"
@@ -76,7 +77,8 @@ def navigation(title, href, kind):
 
 def application(config):
     cfg = config.table("intake")
-    books = config.resolve_path(cfg["library"]) / "books"
+    library = config.resolve_path(cfg["library"])
+    books = library / "books"
     ledger = config.resolve_path(cfg["state"]) / "jobs.sqlite"
     @asynccontextmanager
     async def lifespan(app):
@@ -107,10 +109,15 @@ def application(config):
 
     def catalog():
         result = []
+        aliases = series_aliases(library)
         for book_id, added, updated in records():
             sidecar = books / str(UUID(book_id)) / "metadata.json"
             book = json.loads(sidecar.read_text())
             book.update(id=book_id, added=added, updated=updated.replace(" ", "T") + "Z")
+            for membership in book.get("series", []):
+                if alias := aliases.get(membership["id"]):
+                    membership.update(id=alias["id"], name=alias["name"])
+                    book["updated"] = max(book["updated"], alias["updated"])
             result.append(book)
         return result
 
