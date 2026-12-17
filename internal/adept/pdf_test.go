@@ -21,15 +21,7 @@ func TestPDFLicense(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer f.Close()
-			data := "%PDF-1.7\n4 2 obj\n<</Filter/EBX_HANDLER/V 4>>\nendobj\n"
-			prev := len(data)
-			tr := "/Size 7/Root 1 0 R/Encrypt 4 2 R/ID[<CAFE><BEEF>]"
-			if stream {
-				data += "6 0 obj\n<</Type/XRef" + tr + "/Length 0>>\nstream\n\nendstream\nendobj\n"
-			} else {
-				data += "xref\n4 1\n0000000009 00002 n\r\ntrailer\n<<" + tr + ">>\n"
-			}
-			data += fmt.Sprintf("startxref\n%d\n%%%%EOF\n", prev)
+			data, prev := samplePDF(stream)
 			if _, err = f.WriteString(data); err != nil {
 				t.Fatal(err)
 			}
@@ -61,4 +53,17 @@ func TestPDFLicense(t *testing.T) {
 			}
 		})
 	}
+}
+
+func samplePDF(stream bool) (string, int) {
+	data := "%PDF-1.7\n4 2 obj\n<</Filter/EBX_HANDLER/V 4>>\nendobj\n"
+	prev := len(data)
+	tr := "/Size 7/Root 1 0 R/Encrypt 4 2 R/ID[<CAFE><BEEF>]"
+	if stream {
+		data += "6 0 obj\n<</Type/XRef" + tr + "/Length 0>>\nstream\n\nendstream\nendobj\n"
+	} else {
+		data += "xref\n4 1\n0000000009 00002 n\r\ntrailer\n<<" + tr + ">>\n"
+	}
+	data += fmt.Sprintf("startxref\n%d\n%%%%EOF\n", prev)
+	return data, prev
 }

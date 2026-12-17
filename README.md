@@ -102,3 +102,24 @@ CGO_ENABLED=0 go build -trimpath -o ebook-manager .
 GitHub Actions runs checks and builds the image on pushes and pull requests.
 Only successful tag pushes publish the tested image to
 `ghcr.io/bryanwweber/ebook-manager:<tag>`.
+
+### Compare fulfillment with ACSM Input
+
+CI also runs the Go implementation and the standalone
+[ACSM Input v0.1.1 release](https://github.com/Leseratte10/acsm-calibre-plugin/releases/tag/v0.1.1)
+against the same local distributor. The test compares request order, vendor
+selection, signed XML, success or failure, and the resulting EPUB and PDF
+licenses. It verifies the release ZIP's SHA-256 before loading the plugin.
+
+To run this check locally, download `ACSM_Input_v0.1.1.zip` from the release
+and use a disposable Python environment. Set the archive path to its absolute
+location. Without `ACSM_INPUT_ZIP`, the regular Go suite skips this comparison.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install --only-binary=:all: lxml==6.2.1 pycryptodome==4.8.0
+PATH="$PWD/.venv/bin:$PATH" ACSM_INPUT_ZIP="$HOME/Downloads/ACSM_Input_v0.1.1.zip" \
+  go test -race -count=1 -v -run '^TestPluginParity$' ./internal/adept
+```
+
+Python and the plugin are test dependencies only. The scratch image is unchanged.

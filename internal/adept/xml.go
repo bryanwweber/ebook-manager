@@ -3,6 +3,7 @@
 package adept
 
 import (
+	"bytes"
 	"cmp"
 	"crypto/rsa"
 	"crypto/sha1"
@@ -22,7 +23,8 @@ const ns = "http://ns.adobe.com/adept"
 func parse(data []byte) (*etree.Element, error) {
 	doc := etree.NewDocument()
 	doc.ReadSettings.ValidateInput = true
-	if err := doc.ReadFromBytes(data); err != nil {
+	// etree's validator treats even a final newline as an extra XML token.
+	if err := doc.ReadFromBytes(bytes.TrimRight(data, " \t\r\n")); err != nil {
 		return nil, err
 	}
 	if len(doc.ChildElements()) != 1 || doc.Root().NamespaceURI() != ns {

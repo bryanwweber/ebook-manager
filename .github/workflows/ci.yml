@@ -24,6 +24,15 @@ jobs:
           go vet ./...
           go test -race ./...
           CGO_ENABLED=0 go build -trimpath .
+      - name: Compare fulfillment with ACSM Input v0.1.1
+        run: |
+          python3 -m venv "$RUNNER_TEMP/reference"
+          export PATH="$RUNNER_TEMP/reference/bin:$PATH"
+          python3 -m pip install --only-binary=:all: lxml==6.2.1 pycryptodome==4.8.0
+          export ACSM_INPUT_ZIP="$RUNNER_TEMP/ACSM_Input_v0.1.1.zip"
+          curl -fsSL --retry 3 -o "$ACSM_INPUT_ZIP" \
+            https://github.com/Leseratte10/acsm-calibre-plugin/releases/download/v0.1.1/ACSM_Input_v0.1.1.zip
+          go test -race -count=1 -v -run '^TestPluginParity$' ./internal/adept
       - name: Audit workflows with zizmor
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:

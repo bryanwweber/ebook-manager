@@ -147,7 +147,7 @@ func (id *identity) exchange(ctx context.Context, endpoint string, request *etre
 	return reply, nil
 }
 
-func (a *activation) authorize(ctx context.Context, id *identity, operator string) error {
+func (a *activation) authenticate(ctx context.Context, id *identity, operator string) error {
 	auth := document("credentials")
 	add(auth, "user", a.user)
 	add(auth, "certificate", id.cert)
@@ -161,6 +161,10 @@ func (a *activation) authorize(ctx context.Context, id *identity, operator strin
 		return errors.New("operator rejected credentials")
 	}
 
+	return nil
+}
+
+func (a *activation) initLicenseService(ctx context.Context, id *identity, operator string) error {
 	request := document("licenseServiceRequest")
 	request.CreateAttr("identity", "user")
 	add(request, "operatorURL", operator)
@@ -172,7 +176,7 @@ func (a *activation) authorize(ctx context.Context, id *identity, operator strin
 	add(request, "expiration", now.Add(10*time.Minute).Format(time.RFC3339))
 	add(request, "user", a.user)
 	endpoint := strings.TrimSuffix(value(a.xml, "activationToken", "activationURL"), "/") + "/InitLicenseService"
-	reply, err = id.exchange(ctx, endpoint, request)
+	reply, err := id.exchange(ctx, endpoint, request)
 	if err != nil {
 		return err
 	}
@@ -187,39 +191,55 @@ func (a *activation) authorize(ctx context.Context, id *identity, operator strin
 	return a.remember("operatorURLList", entry)
 }
 
-func (a *activation) redeem(ctx context.Context, operator string, ticket *etree.Element) (*etree.Element, *identity, error) {
-	endpoint := operator + "/Fulfill"
-	// Older operators may explicitly reject ByteBooks credentials. Never
-	// resubmit a ticket after an ambiguous failure such as a network timeout.
+// Only the operator's /Auth response can select a different identity during
+// authorization. An initialization failure must stop before submitting a ticket.
+func (a *activation) operatorIdentity(ctx context.Context, operator string, cached bool) (*identity, error) {
 	for _, byteBooks := range []bool{true, false} {
 		id, err := a.identity(byteBooks)
 		if err != nil {
 			continue
 		}
-		if !a.authorized(endpoint) {
-			err = a.authorize(ctx, id, operator)
-			if errors.Is(err, errCertificate) {
-				continue
-			}
-			if err != nil {
-				return nil, nil, err
-			}
+		if cached {
+			return id, nil
 		}
-		reply, err := id.exchange(ctx, endpoint, a.request(ticket))
-		if errors.Is(err, errAuth) {
-			if err = a.authorize(ctx, id, operator); err == nil {
-				reply, err = id.exchange(ctx, endpoint, a.request(ticket))
-			}
-		}
+		err = a.authenticate(ctx, id, operator)
 		if errors.Is(err, errCertificate) {
 			continue
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
-		return child(reply, "fulfillmentResult", "resourceItemInfo"), id, nil
+		return id, a.initLicenseService(ctx, id, operator)
 	}
-	return nil, nil, errCertificate
+	return nil, errCertificate
+}
+
+func (a *activation) redeem(ctx context.Context, operator string, ticket *etree.Element) (*etree.Element, *identity, error) {
+	endpoint := operator + "/Fulfill"
+	cached := a.authorized(endpoint)
+	id, err := a.operatorIdentity(ctx, operator, cached)
+	if err != nil {
+		return nil, nil, err
+	}
+	reply, err := id.exchange(ctx, endpoint, a.request(ticket))
+	// Only a cached authorization leaves the previously accepted vendor
+	// unknown. Never retry after an ambiguous failure such as a timeout.
+	if cached && id.byteBooks && errors.Is(err, errCertificate) {
+		if adobe, identityErr := a.identity(false); identityErr == nil {
+			id = adobe
+			reply, err = id.exchange(ctx, endpoint, a.request(ticket))
+		}
+	}
+	if errors.Is(err, errAuth) {
+		id, err = a.operatorIdentity(ctx, operator, false)
+		if err == nil {
+			reply, err = id.exchange(ctx, endpoint, a.request(ticket))
+		}
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return child(reply, "fulfillmentResult", "resourceItemInfo"), id, nil
 }
 
 func (a *activation) certificate(ctx context.Context, id *identity, operator, licenseURL string) (string, error) {

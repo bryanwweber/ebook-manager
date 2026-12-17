@@ -36,30 +36,46 @@ func TestWireHash(t *testing.T) {
 	}
 }
 
-func createActivation(t *testing.T, key *rsa.PrivateKey, server string) string {
+type testIdentities struct {
+	byteBooks, adobe *rsa.PrivateKey
+}
+
+func generateIdentities(t *testing.T) testIdentities {
+	t.Helper()
+	generate := func() *rsa.PrivateKey {
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return key
+	}
+	return testIdentities{generate(), generate()}
+}
+
+func createActivation(t *testing.T, keys testIdentities, server string) string {
 	t.Helper()
 	dir := t.TempDir()
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour)}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
 	salt := []byte("0123456789abcdef")
-	pfx, err := pkcs12.Legacy.Encode(key, cert, nil, base64.StdEncoding.EncodeToString(salt))
-	if err != nil {
-		t.Fatal(err)
+	credentials := func(key *rsa.PrivateKey, vendor string) string {
+		template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour)}
+		der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pfx, err := pkcs12.Legacy.Encode(key, cert, nil, base64.StdEncoding.EncodeToString(salt))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf(`<pkcs12 ofByteBooks="%s">%s</pkcs12><licenseCertificate ofByteBooks="%[1]s">license-%[1]s</licenseCertificate><authenticationCertificate ofByteBooks="%[1]s">auth-%[1]s</authenticationCertificate>`, vendor, base64.StdEncoding.EncodeToString(pfx))
 	}
-	credentials := `<pkcs12 ofByteBooks="%s">%s</pkcs12><licenseCertificate ofByteBooks="%[1]s">license</licenseCertificate><authenticationCertificate ofByteBooks="%[1]s">auth</authenticationCertificate>`
 	account := `<activationInfo xmlns="` + ns + `"><credentials><user>user</user>`
-	for _, vendor := range []string{"true", "false"} {
-		account += fmt.Sprintf(credentials, vendor, base64.StdEncoding.EncodeToString(pfx))
-	}
+	account += credentials(keys.byteBooks, "true") + credentials(keys.adobe, "false")
 	account += `</credentials><activationToken><device>device</device><activationURL>` + server + `</activationURL></activationToken></activationInfo>`
-	device := `<deviceInfo xmlns="` + ns + `"><fingerprint>abc</fingerprint><deviceType>standalone</deviceType><version name="hobbes" value="1"/></deviceInfo>`
+	device := `<deviceInfo xmlns="` + ns + `"><fingerprint>abc</fingerprint><deviceType>standalone</deviceType><version name="hobbes" value="1"/><version name="clientOS" value="Linux"/><version name="clientLocale" value="en"/></deviceInfo>`
 	for name, data := range map[string]string{"activation.xml": account, "devicesalt": string(salt), "device.xml": device} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
 			t.Fatal(err)
@@ -69,78 +85,33 @@ func createActivation(t *testing.T, key *rsa.PrivateKey, server string) string {
 }
 
 func TestFulfill(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	keys := generateIdentities(t)
 	var auth, licenses, books atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "POST" {
-			body, err := io.ReadAll(r.Body)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			root, err := parse(body)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			if r.URL.Path != "/Auth" {
-				h := sha1.New()
-				hashNode(h, root)
-				sig, err := base64.StdEncoding.DecodeString(value(root, "signature"))
-				if err != nil || rsa.VerifyPKCS1v15(&key.PublicKey, 0, h.Sum(nil), sig) != nil {
-					t.Error("invalid signature")
-				}
-			}
-			if r.URL.Path == "/Fulfill" && (value(root, "targetDevice", "fingerprint") != "abc" || value(root, "fulfillmentToken", "operatorURL") == "") {
-				t.Error("missing device or ticket")
-			}
-		}
+		requestSummary(t, r, keys)
 		switch r.URL.Path {
 		case "/Auth":
 			auth.Add(1)
-			io.WriteString(w, `<success xmlns="`+ns+`"/>`)
-		case "/InitLicenseService":
-			io.WriteString(w, `<success xmlns="`+ns+`"/>`)
 		case "/Fulfill":
-			if r.URL.Query().Get("ofByteBooks") == "1" {
+			if books.Load() > 0 && r.URL.Query().Get("ofByteBooks") == "1" {
 				io.WriteString(w, `<error xmlns="`+ns+`" data="E_ADEPT_INVALID_CERTIFICATE"/>`)
 				return
 			}
 			books.Add(1)
-			fmt.Fprintf(w, `<response xmlns="%s" xmlns:dc="http://purl.org/dc/elements/1.1/"><fulfillmentResult><resourceItemInfo>
-			<src>http://%s/book</src><metadata><dc:title>../Title?</dc:title></metadata>
-			<licenseToken><licenseURL>urn:license</licenseURL><resource>urn:book</resource><signature>original</signature></licenseToken>
-			</resourceItemInfo></fulfillmentResult></response>`, ns, r.Host)
 		case "/LicenseServiceInfo":
 			licenses.Add(1)
 			if r.URL.Query().Get("licenseURL") != "urn:license" {
 				t.Error("wrong license query")
 			}
-			io.WriteString(w, `<licenseServiceInfo xmlns="`+ns+`"><licenseURL>urn:license</licenseURL><certificate>cert</certificate></licenseServiceInfo>`)
-		case "/book":
-			z := zip.NewWriter(w)
-			f, err := z.Create("payload")
-			if err != nil {
-				t.Error(err)
-				return
-			}
-			io.WriteString(f, "encrypted bytes")
-			if err = z.Close(); err != nil {
-				t.Error(err)
-			}
-		default:
-			t.Errorf("unhandled request %s", r.URL.Path)
 		}
+		serveSample(t, w, r, false)
 	}))
 	defer server.Close()
-	dir := createActivation(t, key, server.URL)
+	dir := createActivation(t, keys, server.URL)
 	for range 2 {
 		work := t.TempDir()
-		ticket := []byte(`<fulfillmentToken xmlns="` + ns + `"><operatorURL>` + server.URL + `</operatorURL></fulfillmentToken>`)
-		if err = Fulfill(t.Context(), dir, ticket, work); err != nil {
+		ticket := []byte(`<fulfillmentToken xmlns="` + ns + `"><operatorURL>` + server.URL + `</operatorURL></fulfillmentToken>` + "\r\n")
+		if err := Fulfill(t.Context(), dir, ticket, work); err != nil {
 			t.Fatal(err)
 		}
 		book, err := zip.OpenReader(filepath.Join(work, "_Title_.epub"))
