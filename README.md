@@ -2,8 +2,9 @@
 
 Point an OPDS reader at `http://localhost:8080/opds` to browse and download
 EPUBs and PDFs. One Go process serves the library and watches an inbox for
-ACSM tickets. The scratch image contains a static executable, a CA bundle
-for HTTPS, and empty data directories. It runs as UID and GID 10001.
+ACSM tickets. The scratch image runs as UID and GID 10001. It includes
+a static executable, a CA bundle for HTTPS, empty data directories,
+and the [license notices and matching source](#license).
 
 ## Run with Docker
 
@@ -123,3 +124,15 @@ PATH="$PWD/.venv/bin:$PATH" ACSM_INPUT_ZIP="$HOME/Downloads/ACSM_Input_v0.1.1.zi
 ```
 
 Python and the plugin are test dependencies only. The scratch image is unchanged.
+
+## License
+
+Ebook Manager is licensed under the [GNU General Public License](LICENSE),
+version 3 or, at your option, any later version (`GPL-3.0-or-later`).
+The Go fulfillment code in `internal/adept` is a port of parts of
+[ACSM Input v0.1.1](https://github.com/Leseratte10/acsm-calibre-plugin/tree/v0.1.1).
+See [NOTICE](NOTICE) for attribution and modification details.
+
+Each image includes the license, notices and a source archive with the
+Go modules used to build the executable. To copy them from a container
+named `books`, run `docker cp books:/usr/share/doc/ebook-manager ./ebook-manager-docs`.

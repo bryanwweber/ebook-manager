@@ -4,10 +4,17 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
 COPY internal/adept/*.go ./internal/adept/
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /ebook-manager . && \
+RUN go mod vendor && \
+    CGO_ENABLED=0 go build -mod=vendor -trimpath -ldflags="-s -w" -o /ebook-manager . && \
     mkdir -p /data/inbox /data/library
+COPY LICENSE NOTICE Dockerfile .dockerignore ./
+# Ship the exact application and dependency sources used for this binary.
+RUN tar -czf /source.tar.gz LICENSE NOTICE Dockerfile .dockerignore go.mod go.sum *.go internal vendor
 
 FROM scratch
+LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
+COPY --from=build /src/LICENSE /src/NOTICE /source.tar.gz /usr/share/doc/ebook-manager/
+COPY --from=build /usr/local/go/LICENSE /usr/share/doc/ebook-manager/LICENSE.go
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /ebook-manager /ebook-manager
 COPY --from=build --chown=10001:10001 /data /data

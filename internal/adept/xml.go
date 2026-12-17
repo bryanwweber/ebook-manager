@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Adapted from ACSM Input v0.1.1, Copyright (c) 2021-2026 Leseratte10.
+// Ported to Go on 2026-12-17. See NOTICE for details.
+
 // Package adept fulfills ACSM tickets with an existing device activation.
-// The protocol and compatibility details follow ACSM Input v0.1.1.
 package adept
 
 import (

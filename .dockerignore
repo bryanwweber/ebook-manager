@@ -1,5 +1,8 @@
 **
 !Dockerfile
+!.dockerignore
+!LICENSE
+!NOTICE
 !go.mod
 !go.sum
 !/*.go

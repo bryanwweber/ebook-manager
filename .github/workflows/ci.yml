@@ -59,6 +59,10 @@ jobs:
           test "$(docker image inspect -f '{{.Config.User}}' ebook-manager)" = "10001:10001"
           docker run --detach --name books -p 127.0.0.1:8080:8080 ebook-manager
           trap 'docker logs books; docker rm -f books' EXIT
+          docker cp books:/usr/share/doc/ebook-manager "$RUNNER_TEMP/ebook-docs"
+          cmp LICENSE "$RUNNER_TEMP/ebook-docs/LICENSE"
+          cmp NOTICE "$RUNNER_TEMP/ebook-docs/NOTICE"
+          tar -xOf "$RUNNER_TEMP/ebook-docs/source.tar.gz" internal/adept/fulfill.go | cmp - internal/adept/fulfill.go
           printf 'sample book' > sample.epub
           docker cp sample.epub books:/data/library/sample.epub
           curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/opds > feed.xml
