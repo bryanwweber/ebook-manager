@@ -1,0 +1,65 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [lint, test]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.19"
+          enable-cache: false
+      - run: uv sync --locked --python 3.12
+      - if: matrix.check == 'lint'
+        run: |
+          uv run --locked ruff check .
+          uv run --locked ruff format --check .
+          uv run --locked ty check
+      - name: Audit workflows with zizmor
+        if: matrix.check == 'lint'
+        run: uv run --locked zizmor --offline .github/workflows
+      - if: matrix.check == 'test'
+        run: uv run --locked pytest
+
+  docker:
+    runs-on: ubuntu-24.04
+    needs: checks
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and smoke test
+        run: |
+          docker build --tag ebook-manager .
+          docker run --detach --name books -p 127.0.0.1:8080:8080 ebook-manager
+          trap 'docker logs books; docker rm -f books' EXIT
+          curl --fail --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/opds | grep -q 'http://www.w3.org/2005/Atom'
+      - name: Sign in to GHCR
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tested image
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          tag=$(printf '%s' "$GITHUB_REF_NAME" | sed 's/[^a-zA-Z0-9_.-]/-/g; s/^[.-]/_/; s/^\(.\{128\}\).*/\1/')
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$tag"
+          docker tag ebook-manager "$image"
+          docker push "$image"

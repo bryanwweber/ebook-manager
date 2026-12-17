@@ -3,7 +3,6 @@
 !pyproject.toml
 !uv.lock
 !README.md
-!config.toml
 !src/
-!src/**
-**/__pycache__/
+!src/ebook_manager/
+!src/ebook_manager/*.py

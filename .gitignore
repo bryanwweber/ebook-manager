@@ -3,3 +3,12 @@ __pycache__/
 *.py[cod]
 dist/
 .codex-attachments/
+.pytest_cache/
+.ruff_cache/
+data/
+activation/
+activation.xml
+device.xml
+devicesalt
+*.acsm
+*.ascm

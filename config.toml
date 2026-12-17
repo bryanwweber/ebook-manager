@@ -1,7 +1,0 @@
-[intake]
-inbox = "/data/inbox"
-state = "/data/state"
-library = "/data/library"
-release = "/opt/acsm/ACSM_Input_v0.1.1.zip"
-activation = "/run/ebook-manager/activation"
-poll_seconds = 60
