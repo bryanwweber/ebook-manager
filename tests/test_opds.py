@@ -11,6 +11,7 @@ from ebook_manager.app import create_app
 @pytest.fixture
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("EBOOK_LIBRARY", str(tmp_path / "library"))
+    monkeypatch.setenv("EBOOK_INBOX", str(tmp_path / "inbox"))
     with TestClient(create_app()) as client:
         yield client
 

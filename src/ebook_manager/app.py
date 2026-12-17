@@ -1,16 +1,42 @@
+import asyncio
+import math
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Event, Thread
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
+from .inbox import Inbox
 from .opds import FEED_TYPE, books, render
 
 
 def create_app() -> FastAPI:
     library = Path(os.getenv("EBOOK_LIBRARY", "data/library")).resolve()
-    app = FastAPI(title="Ebook Manager")
+    folder = Path(os.getenv("EBOOK_INBOX", "data/inbox")).resolve()
+    plugin = Path(os.getenv("EBOOK_PLUGIN", "/opt/acsm")).resolve()
+    activation = Path(os.getenv("EBOOK_ACTIVATION", "activation")).resolve()
+    interval = float(os.getenv("EBOOK_POLL_SECONDS", "5"))
+    if not math.isfinite(interval) or interval <= 0:
+        raise ValueError("EBOOK_POLL_SECONDS must be positive and finite")
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        library.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(parents=True, exist_ok=True)
+        inbox = Inbox(folder, library, plugin, activation)
+        stop = Event()
+        watcher = Thread(target=inbox.watch, args=(stop, interval), daemon=True)
+        watcher.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            await asyncio.to_thread(watcher.join)
+
+    app = FastAPI(title="Ebook Manager", lifespan=lifespan)
 
     @app.get("/opds")
     def feed(request: Request) -> Response:
