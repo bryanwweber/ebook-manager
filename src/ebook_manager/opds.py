@@ -23,7 +23,7 @@ class Book:
 def books(library: Path) -> Iterator[Book]:
     for root, dirs, files in os.walk(library):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
-        for name in sorted(files):
+        for name in files:
             path = Path(root) / name
             media_type = MEDIA_TYPES.get(path.suffix.lower())
             if (
@@ -65,6 +65,9 @@ def render(library: Path, request: Request) -> bytes:
         title = re.sub(r"[\x00-\x1f\ufffe\uffff]", " ", book.path.stem)
         ET.SubElement(entry, "title").text = title
         ET.SubElement(entry, "updated").text = timestamp(stat.st_mtime)
+        ET.SubElement(
+            entry, "content", type="text"
+        ).text = f"{title} ({book.path.suffix[1:].upper()})"
         ET.SubElement(
             entry,
             "link",

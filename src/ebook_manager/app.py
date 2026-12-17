@@ -17,7 +17,11 @@ def create_app() -> FastAPI:
     library = Path(os.getenv("EBOOK_LIBRARY", "data/library")).resolve()
     folder = Path(os.getenv("EBOOK_INBOX", "data/inbox")).resolve()
     plugin = Path(os.getenv("EBOOK_PLUGIN", "/opt/acsm")).resolve()
-    activation = Path(os.getenv("EBOOK_ACTIVATION", "activation")).resolve()
+    activation = (
+        Path(os.getenv("EBOOK_ACTIVATION", "~/.config/ebook-manager/activation"))
+        .expanduser()
+        .resolve()
+    )
     interval = float(os.getenv("EBOOK_POLL_SECONDS", "5"))
     if not math.isfinite(interval) or interval <= 0:
         raise ValueError("EBOOK_POLL_SECONDS must be positive and finite")
