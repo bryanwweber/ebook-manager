@@ -19,9 +19,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.19"
+          version: "0.13.17"
           enable-cache: false
-      - run: uv sync --locked --python 3.12
+      - run: uv sync --locked --managed-python --python 3.15
       - if: matrix.check == 'lint'
         run: |
           uv run --locked ruff check .
@@ -46,8 +46,15 @@ jobs:
           persist-credentials: false
       - name: Build and smoke test
         run: |
-          docker build --tag ebook-manager .
-          docker run --rm -w /opt/acsm ebook-manager python -c 'import fulfill, acsm_input.libadobe'
+          docker build --pull --tag ebook-manager .
+          docker run --rm -i -w /opt/acsm ebook-manager python - <<'PY'
+          import ssl, sys
+          import fulfill, acsm_input.libadobe, register_ByteBooks_account
+
+          assert sys.version_info[:2] == (3, 15)
+          assert sys.base_prefix.startswith("/opt/python/")
+          assert ssl.create_default_context().get_ca_certs()
+          PY
           docker run --detach --name books -p 127.0.0.1:8080:8080 ebook-manager
           trap 'docker logs books; docker rm -f books' EXIT
           curl --fail --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/opds | grep -q 'http://www.w3.org/2005/Atom'

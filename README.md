@@ -7,12 +7,16 @@ The image includes the checksum-verified standalone plugin. Calibre is optional.
 
 ## Run with Docker
 
+The distroless runtime uses Chainguard's Wolfi-based `glibc-dynamic` image
+and uv-managed CPython 3.15. It includes no shell, uv or pip. Run Python
+commands directly, as in the registration example below.
+
 Build the image and create separate directories for incoming tickets, books
 and private activation data. The examples run the container as your user so
 it can write to these directories. The image defaults to UID and GID 10001.
 
 ```sh
-docker build -t ebook-manager .
+docker build --pull -t ebook-manager .
 mkdir -p data/inbox data/library
 activation="$HOME/.config/ebook-manager/activation"
 mkdir -p -m 700 "$activation"
