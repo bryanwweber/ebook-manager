@@ -1,0 +1,141 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type observation struct {
+	info      os.FileInfo
+	processed bool
+}
+
+func (o observation) matches(info os.FileInfo) bool {
+	return o.info != nil && os.SameFile(o.info, info) && o.info.Size() == info.Size() && o.info.ModTime().Equal(info.ModTime())
+}
+
+type inbox struct {
+	cfg     config
+	seen    map[string]observation
+	fulfill func(ctx context.Context, activation string, ticket []byte, work string) error
+}
+
+func (i *inbox) watch(ctx context.Context) {
+	for ctx.Err() == nil {
+		if err := i.scan(ctx); err != nil {
+			log.Printf("Cannot scan the inbox: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(i.cfg.interval):
+		}
+	}
+}
+
+func (i *inbox) scan(ctx context.Context) error {
+	dir, err := os.OpenRoot(i.cfg.inbox)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	files, err := fs.ReadDir(dir.FS(), ".")
+	if err != nil {
+		return err
+	}
+	next := make(map[string]observation)
+	for _, file := range files {
+		if ctx.Err() != nil {
+			return nil
+		}
+		name := file.Name()
+		ext := strings.ToLower(filepath.Ext(name))
+		if strings.HasPrefix(name, ".") || (ext != ".acsm" && ext != ".ascm") || !file.Type().IsRegular() {
+			continue
+		}
+		info, err := file.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		previous := i.seen[name]
+		if !previous.matches(info) {
+			next[name] = observation{info: info}
+			continue
+		}
+		next[name] = previous
+		if previous.processed {
+			continue
+		}
+		data, err := dir.ReadFile(name)
+		if err != nil {
+			log.Printf("Cannot read ticket %q: %v", name, err)
+			continue
+		}
+		// Recheck after reading in case a sync replaced the ticket mid-copy.
+		if info, err = dir.Lstat(name); err != nil || !previous.matches(info) {
+			continue
+		}
+		next[name] = observation{info: info, processed: true}
+		if err := i.importBook(ctx, data); err != nil {
+			log.Printf("Could not import %q: %v", name, err)
+		}
+	}
+	i.seen = next
+	return nil
+}
+
+func (i *inbox) importBook(ctx context.Context, data []byte) error {
+	dest := filepath.Join(i.cfg.library, fmt.Sprintf("%x", sha256.Sum256(data)))
+	if info, err := os.Lstat(dest); err == nil {
+		if info.IsDir() {
+			return nil
+		}
+		return errors.New("import destination is occupied")
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	for _, name := range []string{"activation.xml", "device.xml", "devicesalt"} {
+		if info, err := os.Stat(filepath.Join(i.cfg.activation, name)); err != nil || !info.Mode().IsRegular() {
+			return errors.New("activation is incomplete, check EBOOK_ACTIVATION")
+		}
+	}
+	work, err := os.MkdirTemp(i.cfg.library, ".fulfill-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
+	defer cancel()
+	if err = i.fulfill(ctx, i.cfg.activation, data, work); err != nil {
+		// Never log signed URLs, server responses or license data.
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errors.New("fulfillment failed")
+	}
+	files, err := os.ReadDir(work)
+	if err != nil {
+		return err
+	}
+	if len(files) != 1 {
+		return errors.New("expected one fulfilled book")
+	}
+	info, err := files[0].Info()
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || mediaTypes[strings.ToLower(filepath.Ext(info.Name()))] == "" {
+		return errors.New("expected a nonempty EPUB or PDF")
+	}
+	// Rename on the same filesystem publishes the book and its receipt together.
+	if err = os.Rename(work, dest); err != nil {
+		return err
+	}
+	log.Printf("Imported %q", info.Name())
+	return nil
+}

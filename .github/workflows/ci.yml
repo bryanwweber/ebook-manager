@@ -7,34 +7,34 @@ permissions:
 
 jobs:
   checks:
-    name: ${{ matrix.check }}
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        check: [lint, test]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          version: "0.13.17"
-          enable-cache: false
-      - run: uv sync --locked --managed-python --python 3.15
-      - if: matrix.check == 'lint'
+          go-version-file: go.mod
+          cache: false
+      - name: Check formatting, dependencies and code
         run: |
-          uv run --locked ruff check .
-          uv run --locked ruff format --check .
-          uv run --locked ty check
+          test -z "$(gofmt -l .)"
+          go mod tidy -diff
+          go vet ./...
+          go test -race ./...
+          CGO_ENABLED=0 go build -trimpath .
       - name: Audit workflows with zizmor
-        if: matrix.check == 'lint'
-        run: uv run --locked zizmor --offline .github/workflows
-      - if: matrix.check == 'test'
-        run: uv run --locked pytest
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: "1.33.1"
+          advanced-security: false
+          online-audits: false
+          inputs: .github/workflows
 
   docker:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     needs: checks
     if: ${{ !cancelled() }}
     permissions:
@@ -47,17 +47,15 @@ jobs:
       - name: Build and smoke test
         run: |
           docker build --pull --tag ebook-manager .
-          docker run --rm -i -w /opt/acsm ebook-manager python - <<'PY'
-          import ssl, sys
-          import fulfill, acsm_input.libadobe, register_ByteBooks_account
-
-          assert sys.version_info[:2] == (3, 15)
-          assert sys.base_prefix.startswith("/opt/python/")
-          assert ssl.create_default_context().get_ca_certs()
-          PY
+          test "$(docker image inspect -f '{{.Config.User}}' ebook-manager)" = "10001:10001"
           docker run --detach --name books -p 127.0.0.1:8080:8080 ebook-manager
           trap 'docker logs books; docker rm -f books' EXIT
-          curl --fail --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/opds | grep -q 'http://www.w3.org/2005/Atom'
+          printf 'sample book' > sample.epub
+          docker cp sample.epub books:/data/library/sample.epub
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/opds > feed.xml
+          grep -q 'http://www.w3.org/2005/Atom' feed.xml
+          url=$(grep -oE 'http://127[.]0[.]0[.]1:8080/books/[a-f0-9-]+' feed.xml)
+          test "$(curl -fsS "$url")" = "sample book"
       - name: Sign in to GHCR
         if: needs.checks.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550

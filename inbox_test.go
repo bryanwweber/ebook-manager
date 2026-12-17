@@ -1,0 +1,173 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func newInbox(t *testing.T) (*inbox, *[]string) {
+	t.Helper()
+	cfg := config{t.TempDir(), t.TempDir(), t.TempDir(), time.Millisecond}
+	for _, name := range []string{"activation.xml", "device.xml", "devicesalt"} {
+		write(t, filepath.Join(cfg.activation, name), "")
+	}
+	var calls []string
+	i := &inbox{cfg: cfg, fulfill: func(ctx context.Context, activation string, data []byte, work string) error {
+		calls = append(calls, string(data))
+		if string(data) == "reject" {
+			return errors.New("private license")
+		}
+		if err := os.WriteFile(filepath.Join(work, "A book.epub"), data, 0600); err != nil {
+			return err
+		}
+		if string(data) == "failed download" {
+			return errors.New("private license")
+		}
+		return nil
+	}}
+	return i, &calls
+}
+
+func scan(t *testing.T, i *inbox, n int) {
+	t.Helper()
+	for range n {
+		if err := i.scan(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestStableAndDuplicateTickets(t *testing.T) {
+	i, calls := newInbox(t)
+	ticket := filepath.Join(i.cfg.inbox, "Book.ACSM")
+	write(t, ticket, "partial")
+	for _, name := range []string{".sync.acsm", "other.txt", "nested/book.acsm"} {
+		write(t, filepath.Join(i.cfg.inbox, name), "ignored")
+	}
+	if err := os.Symlink(ticket, filepath.Join(i.cfg.inbox, "link.acsm")); err != nil {
+		t.Fatal(err)
+	}
+	scan(t, i, 1)
+	write(t, ticket, "first")
+	scan(t, i, 1)
+	if len(*calls) != 0 {
+		t.Fatal(*calls)
+	}
+	scan(t, i, 2)
+	if err := os.Rename(ticket, filepath.Join(i.cfg.inbox, "copy.ascm")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, ticket, "second")
+	scan(t, i, 2)
+	scan(t, &inbox{cfg: i.cfg, fulfill: i.fulfill}, 2)
+	if !slices.Equal(*calls, []string{"first", "second"}) {
+		t.Fatal(*calls)
+	}
+	if len(entries(t, handler(t, i.cfg.library))) != 2 {
+		t.Fatal("missing imports")
+	}
+}
+
+func TestFailedTickets(t *testing.T) {
+	i, calls := newInbox(t)
+	var logs bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&logs)
+	defer log.SetOutput(old)
+	for name, data := range map[string]string{"a": "reject", "b": "failed download", "c": "success"} {
+		write(t, filepath.Join(i.cfg.inbox, name+".acsm"), data)
+	}
+	scan(t, i, 3)
+	if !slices.Equal(*calls, []string{"reject", "failed download", "success"}) || strings.Count(logs.String(), "Could not import") != 2 || strings.Contains(logs.String(), "private license") {
+		t.Fatal(*calls, logs.String())
+	}
+	files, err := os.ReadDir(i.cfg.library)
+	if err != nil || len(files) != 1 {
+		t.Fatal(files, err)
+	}
+	if err = os.Remove(filepath.Join(i.cfg.activation, "devicesalt")); err != nil {
+		t.Fatal(err)
+	}
+	if err = i.importBook(t.Context(), []byte("new")); err == nil || len(*calls) != 3 {
+		t.Fatal("missing activation")
+	}
+}
+
+func TestInvalidOutput(t *testing.T) {
+	i, _ := newInbox(t)
+	for _, name := range []string{"empty.pdf", "other.txt", "link.pdf", "multiple.epub"} {
+		i.fulfill = func(_ context.Context, _ string, _ []byte, dir string) error {
+			path := filepath.Join(dir, name)
+			switch name {
+			case "empty.pdf":
+				write(t, path, "")
+			case "link.pdf":
+				return os.Symlink("target", path)
+			case "multiple.epub":
+				write(t, path, "one")
+				write(t, path+".pdf", "two")
+			default:
+				write(t, path, "wrong")
+			}
+			return nil
+		}
+		if err := i.importBook(t.Context(), []byte(name)); err == nil {
+			t.Error(name)
+		}
+	}
+}
+
+func TestWatchAndDownload(t *testing.T) {
+	i, _ := newInbox(t)
+	h := handler(t, i.cfg.library)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); i.watch(ctx) }()
+	defer func() { cancel(); <-done }()
+	write(t, filepath.Join(i.cfg.inbox, "new.ASCM"), "new book")
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		items := entries(t, h)
+		if len(items) == 1 && get(h, items[0].Link.Href).Body.String() == "new book" {
+			return
+		}
+	}
+	t.Fatal("watcher did not publish the book")
+}
+
+func TestShutdownCancelsImport(t *testing.T) {
+	i, _ := newInbox(t)
+	write(t, filepath.Join(i.cfg.inbox, "pending.acsm"), "pending")
+	scan(t, i, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	started := make(chan struct{})
+	i.fulfill = func(ctx context.Context, _ string, _ []byte, _ string) error {
+		close(started)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); i.watch(ctx) }()
+	select {
+	case <-started:
+		cancel()
+	case <-time.After(3 * time.Second):
+		t.Fatal("fulfillment did not start")
+	}
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("watcher did not stop")
+	}
+	if files, err := os.ReadDir(i.cfg.library); err != nil || len(files) != 0 {
+		t.Fatal(files, err)
+	}
+}

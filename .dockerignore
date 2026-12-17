@@ -1,8 +1,11 @@
 **
 !Dockerfile
-!pyproject.toml
-!uv.lock
-!README.md
-!src/
-!src/ebook_manager/
-!src/ebook_manager/*.py
+!go.mod
+!go.sum
+!/*.go
+!internal/
+internal/**
+!internal/adept/
+internal/adept/**
+!internal/adept/*.go
+**/*_test.go
