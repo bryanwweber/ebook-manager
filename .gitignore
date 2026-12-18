@@ -8,6 +8,8 @@ dist/
 .pytest_cache/
 .ruff_cache/
 data/
+/export/
+/.calibre-*/
 activation/
 activation.xml
 device.xml

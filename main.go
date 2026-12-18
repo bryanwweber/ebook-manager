@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/bryanwweber/ebook-manager/internal/adept"
+	"github.com/bryanwweber/ebook-manager/internal/library"
 )
 
 type config struct {
@@ -75,19 +76,24 @@ func run(ctx context.Context, addr string) error {
 			return err
 		}
 	}
-	library, err := os.OpenRoot(cfg.library)
+	db, err := library.Open(cfg.library)
 	if err != nil {
 		return err
 	}
-	defer library.Close()
+	defer db.Close()
+	root, err := os.OpenRoot(cfg.library)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Handler: routes(library), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Handler: routes(root, db), ReadHeaderTimeout: 10 * time.Second}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	worker := inbox{cfg: cfg, fulfill: adept.Fulfill}
+	worker := inbox{cfg: cfg, db: db, fulfill: adept.Fulfill}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

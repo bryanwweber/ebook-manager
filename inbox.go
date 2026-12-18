@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/bryanwweber/ebook-manager/internal/adept"
+	"github.com/bryanwweber/ebook-manager/internal/library"
 )
 
 type observation struct {
@@ -25,6 +27,7 @@ func (o observation) matches(info os.FileInfo) bool {
 }
 
 type inbox struct {
+	db      *library.DB
 	cfg     config
 	seen    map[string]observation
 	fulfill func(ctx context.Context, activation string, ticket []byte, work string) error
@@ -112,6 +115,9 @@ func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) erro
 	dest := filepath.Join(i.cfg.library, fmt.Sprintf("%x", sha256.Sum256(data)))
 	if info, err := os.Lstat(dest); err == nil {
 		if info.IsDir() {
+			if err := i.register(ctx, dest); err != nil {
+				return err
+			}
 			slog.Info("Book already imported", "ticket", ticket)
 			return nil
 		}
@@ -156,6 +162,41 @@ func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) erro
 	if err = os.Rename(work, dest); err != nil {
 		return err
 	}
+	if err := i.register(ctx, dest); err != nil {
+		return err
+	}
 	slog.Info("Imported book", "ticket", ticket, "book", info.Name())
 	return nil
+}
+
+// A committed receipt prevents another fulfillment even if SQLite was unavailable.
+func (i *inbox) register(ctx context.Context, dest string) error {
+	files, err := os.ReadDir(dest)
+	if err != nil {
+		return err
+	}
+	if len(files) != 1 || !files[0].Type().IsRegular() {
+		return errors.New("invalid fulfillment receipt")
+	}
+	name := files[0].Name()
+	ext := filepath.Ext(name)
+	if mediaTypes[strings.ToLower(ext)] == "" {
+		return errors.New("unsupported receipt format")
+	}
+	relative := filepath.ToSlash(filepath.Join(filepath.Base(dest), name))
+	if exists, err := i.db.HasFile(ctx, relative); err != nil || exists {
+		return err
+	}
+	f, err := os.Open(filepath.Join(dest, name))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	hash := sha256.New()
+	size, err := io.Copy(hash, f)
+	if err != nil {
+		return err
+	}
+	file := library.File{Path: relative, Format: strings.ToUpper(ext[1:]), Size: size}
+	return i.db.AddFulfillment(ctx, strings.TrimSuffix(name, ext), file, fmt.Sprintf("%x", hash.Sum(nil)))
 }

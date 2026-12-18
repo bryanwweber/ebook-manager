@@ -1,8 +1,10 @@
 package main
 
 import (
-	"crypto/sha1"
+	"context"
+	"database/sql"
 	"encoding/xml"
+	"errors"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -13,54 +15,13 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/bryanwweber/ebook-manager/internal/library"
 	"golang.org/x/text/cases"
 )
 
 const feedType = "application/atom+xml;profile=opds-catalog;kind=acquisition"
 
 var mediaTypes = map[string]string{".epub": "application/epub+zip", ".pdf": "application/pdf"}
-
-type book struct {
-	path, mediaType string
-	id              uuid.UUID
-	info            fs.FileInfo
-}
-
-// UUIDv5 in the URL namespace keeps existing readers' acquisition URLs valid.
-func bookID(relative string) uuid.UUID {
-	namespace := uuid.MustParse("6ba7b811-9dad-11d1-80b4-00c04fd430c8")
-	hash := sha1.Sum(append(namespace[:], "ebook-manager/"+relative...))
-	id := uuid.UUID(hash[:16])
-	id[6] = id[6]&0x0f | 0x50
-	id[8] = id[8]&0x3f | 0x80
-	return id
-}
-
-func walkBooks(library *os.Root, visit func(book) error) error {
-	return fs.WalkDir(library.FS(), ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if name == "." {
-				return err
-			}
-			return nil // a subdirectory may disappear during a scan
-		}
-		if name != "." && strings.HasPrefix(d.Name(), ".") {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		media := mediaTypes[strings.ToLower(path.Ext(name))]
-		if media == "" || !d.Type().IsRegular() {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() {
-			return nil
-		}
-		return visit(book{name, media, bookID(name), info})
-	})
-}
 
 type feed struct {
 	XMLName xml.Name  `xml:"http://www.w3.org/2005/Atom feed"`
@@ -84,7 +45,8 @@ type entry struct {
 	Title   string    `xml:"title"`
 	Updated time.Time `xml:"updated"`
 	Content content   `xml:"content"`
-	Link    link      `xml:"link"`
+	Links   []link    `xml:"link"`
+	Authors *author   `xml:"author,omitempty"`
 	sortKey string
 }
 
@@ -93,53 +55,49 @@ type content struct {
 	Text string `xml:",chardata"`
 }
 
-func catalog(library *os.Root, base string) ([]byte, error) {
-	info, err := library.Stat(".")
+type author struct {
+	Name string `xml:"name"`
+}
+
+func catalog(ctx context.Context, db *library.DB, base string) ([]byte, error) {
+	books, err := db.Books(ctx)
 	if err != nil {
 		return nil, err
 	}
-	f := feed{ID: base + "/opds", Title: "Ebook library", Author: "Ebook Manager", Updated: info.ModTime().UTC()}
+	f := feed{ID: base + "/opds", Title: "Ebook library", Author: "Ebook Manager", Updated: time.Unix(0, 0).UTC()}
 	for _, rel := range []string{"self", "start"} {
 		f.Links = append(f.Links, link{Rel: rel, Href: f.ID, Type: feedType})
 	}
 	fold := cases.Fold()
-	err = walkBooks(library, func(b book) error {
-		name := b.info.Name()
-		ext := path.Ext(name)
-		title := strings.Map(func(r rune) rune {
-			if r < 32 || r == 0xfffe || r == 0xffff {
-				return ' '
-			}
-			return r
-		}, strings.TrimSuffix(name, ext))
-		updated, size := b.info.ModTime().UTC(), b.info.Size()
-		if updated.After(f.Updated) {
-			f.Updated = updated
+	for _, b := range books {
+		if b.Updated.After(f.Updated) {
+			f.Updated = b.Updated
 		}
-		f.Entries = append(f.Entries, entry{
-			ID: "urn:uuid:" + b.id.String(), Title: title, Updated: updated,
-			Content: content{"text", title + " (" + strings.ToUpper(ext[1:]) + ")"},
-			Link:    link{"http://opds-spec.org/acquisition", base + "/books/" + b.id.String(), b.mediaType, &size},
-			sortKey: fold.String(name),
-		})
-		return nil
-	})
-	if err != nil {
-		return nil, err
+		item := entry{ID: "urn:uuid:" + b.ID, Title: b.Title, Updated: b.Updated, sortKey: fold.String(b.Sort)}
+		if b.Authors != "" {
+			item.Authors = &author{b.Authors}
+		}
+		var formats []string
+		for _, file := range b.Files {
+			formats = append(formats, file.Format)
+			item.Links = append(item.Links, link{"http://opds-spec.org/acquisition", base + "/books/" + file.ID, mediaTypes["."+strings.ToLower(file.Format)], &file.Size})
+		}
+		item.Content = content{"text", b.Title + " (" + strings.Join(formats, ", ") + ")"}
+		f.Entries = append(f.Entries, item)
 	}
 	slices.SortStableFunc(f.Entries, func(a, b entry) int { return strings.Compare(a.sortKey, b.sortKey) })
 	body, err := xml.Marshal(f)
 	return append([]byte(xml.Header), body...), err
 }
 
-func routes(library *os.Root) http.Handler {
+func routes(root *os.Root, db *library.DB) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /opds", func(w http.ResponseWriter, r *http.Request) {
 		scheme := "http"
 		if r.TLS != nil {
 			scheme = "https"
 		}
-		body, err := catalog(library, scheme+"://"+r.Host)
+		body, err := catalog(r.Context(), db, scheme+"://"+r.Host)
 		if err != nil {
 			http.Error(w, "Cannot read library", http.StatusInternalServerError)
 			return
@@ -153,32 +111,46 @@ func routes(library *os.Root) http.Handler {
 			http.Error(w, "Invalid book ID", http.StatusUnprocessableEntity)
 			return
 		}
-		var found book
-		err = walkBooks(library, func(b book) error {
-			if b.id != id {
-				return nil
-			}
-			found = b
-			return fs.SkipAll
-		})
-		if err != nil || found.info == nil {
+		found, title, err := db.Download(r.Context(), id.String())
+		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
 		}
-		file, err := library.Open(found.path)
+		if err != nil {
+			http.Error(w, "Cannot read library", 500)
+			return
+		}
+		ext := "." + strings.ToLower(found.Format)
+		if !fs.ValidPath(found.Path) || !strings.EqualFold(path.Ext(found.Path), ext) || mediaTypes[ext] == "" {
+			http.NotFound(w, r)
+			return
+		}
+		var original fs.FileInfo
+		for part := found.Path; part != "."; part = path.Dir(part) {
+			info, err := root.Lstat(part)
+			if err != nil || strings.HasPrefix(path.Base(part), ".") || info.Mode()&os.ModeSymlink != 0 || (part == found.Path && !info.Mode().IsRegular()) {
+				http.NotFound(w, r)
+				return
+			}
+			if part == found.Path {
+				original = info
+			}
+		}
+		file, err := root.Open(found.Path)
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
 		defer file.Close()
 		info, err := file.Stat()
-		if err != nil || !os.SameFile(info, found.info) {
+		if err != nil || !os.SameFile(original, info) || info.Size() != found.Size {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Content-Type", found.mediaType)
-		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": info.Name()}))
-		http.ServeContent(w, r, info.Name(), info.ModTime(), file)
+		name := strings.NewReplacer("/", "_", "\\", "_").Replace(title) + ext
+		w.Header().Set("Content-Type", mediaTypes[ext])
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+		http.ServeContent(w, r, name, info.ModTime(), file)
 	})
 	return mux
 }

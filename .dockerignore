@@ -11,4 +11,7 @@ internal/**
 !internal/adept/
 internal/adept/**
 !internal/adept/*.go
+!internal/library/
+!internal/library/*.go
+!internal/library/schema.sql
 **/*_test.go

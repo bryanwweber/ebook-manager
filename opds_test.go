@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/bryanwweber/ebook-manager/internal/library"
 )
 
 func write(t *testing.T, name, data string) {
@@ -20,6 +22,16 @@ func write(t *testing.T, name, data string) {
 	}
 }
 
+func openDB(t *testing.T, dir string) *library.DB {
+	t.Helper()
+	db, err := library.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
 func handler(t *testing.T, dir string) http.Handler {
 	t.Helper()
 	root, err := os.OpenRoot(dir)
@@ -27,7 +39,7 @@ func handler(t *testing.T, dir string) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { root.Close() })
-	return routes(root)
+	return routes(root, openDB(t, dir))
 }
 
 func get(h http.Handler, url string) *httptest.ResponseRecorder {
@@ -77,35 +89,65 @@ func TestCatalog(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if len(entries(t, h)) != 0 {
+		t.Fatal("loose files appeared in the catalog")
+	}
+	db := openDB(t, dir)
+	const id = "add535cb-8f0e-5ff5-b770-edca7633af7b"
+	if _, err := db.Exec(`
+        INSERT INTO books(id,title,title_sort,date_added,last_modified) VALUES
+          ('b1','Qué & <Why>','Qué','2025-06-01T00:00:00Z','2025-06-01T00:00:00Z'),
+          ('b2','The Other','Other, The','2025-06-02T00:00:00Z','2025-06-02T00:00:00Z');
+        INSERT INTO authors VALUES (1,'A','A'),(2,'B','B');
+        INSERT INTO book_authors VALUES ('b1',1,1),('b1',2,0);
+        INSERT INTO files VALUES
+          ('add535cb-8f0e-5ff5-b770-edca7633af7b','b1','EPUB','Author/Qué & <Why>.EPUB',4,hex(zeroblob(32))),
+          ('ad5f319b-1ad9-45a0-a0b5-c0db15ca50a2','b2','PDF','Author/Other.pdf',3,hex(zeroblob(32)));
+    `); err != nil {
+		t.Fatal(err)
+	}
 	items := entries(t, h)
-	if len(items) != 2 || items[0].Title != "Other" || items[1].Title != "Qué & <Why>" {
+	if len(items) != 2 || items[0].Title != "The Other" || items[1].Title != "Qué & <Why>" || items[1].Authors == nil || items[1].Authors.Name != "B & A" {
 		t.Fatal(items)
 	}
-	const id = "add535cb-8f0e-5ff5-b770-edca7633af7b"
-	if items[1].ID != "urn:uuid:"+id || items[1].Link.Href != "https://books.example/books/"+id {
+	if items[1].ID != "urn:uuid:b1" || items[1].Links[0].Href != "https://books.example/books/"+id {
 		t.Fatal(items[1])
 	}
 	for i, body := range []string{"pdf", "epub"} {
 		item := items[i]
-		if item.Link.Rel != "http://opds-spec.org/acquisition" || item.Link.Length == nil || *item.Link.Length != int64(len(body)) {
+		if item.Links[0].Rel != "http://opds-spec.org/acquisition" || item.Links[0].Length == nil || *item.Links[0].Length != int64(len(body)) {
 			t.Fatal(item)
 		}
-		w := get(h, item.Link.Href)
+		w := get(h, item.Links[0].Href)
 		if w.Code != 200 || w.Body.String() != body || w.Header().Get("Content-Type") != []string{"application/pdf", "application/epub+zip"}[i] {
 			t.Fatal(w)
 		}
 		disposition, params, err := mime.ParseMediaType(w.Header().Get("Content-Disposition"))
-		if err != nil || disposition != "attachment" || params["filename"] != []string{"Other.pdf", name}[i] {
+		if err != nil || disposition != "attachment" || params["filename"] != []string{"The Other.pdf", "Qué & <Why>.epub"}[i] {
 			t.Fatal(w.Header())
 		}
 	}
-	req := httptest.NewRequest("GET", items[1].Link.Href, nil)
+	req := httptest.NewRequest("GET", items[1].Links[0].Href, nil)
 	req.Header.Set("Range", "bytes=1-2")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	if w.Code != 206 || w.Body.String() != "pu" {
 		t.Fatal(w)
 	}
+	if _, err := db.Exec(`INSERT INTO files VALUES ('ee70ad7b-1cc4-4718-8539-16a20e10f54c','b1','PDF','Author/second.pdf',3,hex(zeroblob(32)))`); err != nil {
+		t.Fatal(err)
+	}
+	items = entries(t, h)
+	if len(items) != 2 || len(items[1].Links) != 2 || get(h, items[1].Links[1].Href).Code != 404 {
+		t.Fatal(items)
+	}
+	if err := os.Symlink("Other.pdf", filepath.Join(dir, "Author", "second.pdf")); err != nil {
+		t.Fatal(err)
+	}
+	if get(h, items[1].Links[1].Href).Code != 404 {
+		t.Fatal("followed symlink")
+	}
+
 }
 
 func TestConfig(t *testing.T) {

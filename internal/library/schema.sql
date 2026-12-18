@@ -1,0 +1,74 @@
+-- Shared by the service and the offline Calibre importer. Timestamps are UTC.
+CREATE TABLE books (
+    id TEXT PRIMARY KEY NOT NULL,
+    title TEXT NOT NULL,
+    title_sort TEXT NOT NULL,
+    description TEXT,
+    publisher TEXT,
+    publication_date TEXT,
+    date_added TEXT NOT NULL,
+    last_modified TEXT NOT NULL,
+    rating INTEGER CHECK (rating BETWEEN 0 AND 10),
+    page_count INTEGER CHECK (page_count > 0),
+    cover_path TEXT
+);
+
+CREATE TABLE authors (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    sort_name TEXT NOT NULL
+);
+
+CREATE TABLE book_authors (
+    book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    author_id INTEGER NOT NULL REFERENCES authors(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    PRIMARY KEY (book_id, author_id),
+    UNIQUE (book_id, position)
+);
+
+CREATE TABLE series (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    sort_name TEXT NOT NULL
+);
+
+CREATE TABLE book_series (
+    book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    series_id INTEGER NOT NULL REFERENCES series(id),
+    position REAL,
+    PRIMARY KEY (book_id, series_id)
+);
+
+CREATE TABLE book_languages (
+    book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    language TEXT NOT NULL,
+    PRIMARY KEY (book_id, language)
+);
+
+CREATE TABLE identifiers (
+    book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (book_id, type, value)
+);
+
+CREATE TABLE files (
+    id TEXT PRIMARY KEY NOT NULL,
+    book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+    format TEXT NOT NULL CHECK (format IN ('EPUB', 'PDF')),
+    relative_path TEXT NOT NULL UNIQUE,
+    size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+    sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
+    UNIQUE (book_id, format)
+);
+
+CREATE INDEX books_title_sort ON books(title_sort);
+CREATE INDEX books_date_added ON books(date_added DESC);
+CREATE INDEX authors_sort ON authors(sort_name);
+CREATE INDEX series_sort ON series(sort_name);
+CREATE INDEX books_by_author ON book_authors(author_id);
+CREATE INDEX books_by_series ON book_series(series_id, position);
+CREATE INDEX identifiers_lookup ON identifiers(type, value);
+
+PRAGMA user_version = 1;

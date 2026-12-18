@@ -8,25 +8,77 @@ and the [license notices and matching source](#license).
 
 ## Run with Docker
 
-Build the image and create the two data directories. The example runs as
-your user so the service can write to the library.
+SQLite is the catalog. The service creates `library.db` on first startup and
+queries it for OPDS listings and downloads. Each book has a stable ID and one
+acquisition link per available format. Downloads support HTTP range requests.
+Loose files in the library are ignored. Populate a new volume with the
+[one-time Calibre import](#import-a-calibre-library) before starting the
+service, or start empty and use the ACSM inbox.
 
 ```sh
 docker build --pull -t ebook-manager .
-mkdir -p data/inbox data/library
-docker run --rm --user "$(id -u):$(id -g)" -p 127.0.0.1:8080:8080 \
-  -v "$PWD/data/inbox:/data/inbox:ro" \
-  -v "$PWD/data/library:/data/library" \
-  ebook-manager
+docker volume create ebook-library
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -v ebook-library:/data/library ebook-manager
 ```
-
-Put books directly in the library to use it without an activation.
-The feed includes subdirectories, uses file names as titles and excludes
-hidden paths and symlinks. Downloads support HTTP range requests.
 
 There is no built-in authentication. Use a trusted network or an
 authenticated reverse proxy for remote readers. Preserve the request's
 Host header when proxying the catalog.
+
+## Import a Calibre library
+
+Run this once on the machine with the complete Calibre library, using this
+checkout and Python 3.11 or newer. It uses only the standard library. In
+Calibre, convert any books that have neither EPUB nor PDF. Close Calibre
+and use the folder containing the updated `metadata.db`, covers and book
+subdirectories. A database alone cannot supply the files.
+
+Choose a new destination outside the source library with enough space
+for the copies. Its parent directory must already exist.
+
+```sh
+source_dir="$HOME/Calibre Library"
+python3 scripts/import_calibre.py --source "$source_dir" --destination ./export --dry-run
+python3 scripts/import_calibre.py --source "$source_dir" --destination ./export
+```
+
+The dry run opens the source database read-only, checks for missing or empty
+files and validates the metadata against the [schema](internal/library/schema.sql)
+in memory. Fix any reported problems before proceeding. Other formats are
+skipped. The full run verifies copies with SHA-256, checks SQLite integrity
+and foreign keys, then publishes the completed directory. An existing
+destination is never reused.
+
+The export contains `library.db`, `books/<uuid>/book.epub` or `book.pdf`
+(or both), and available `covers/<uuid>.jpg` files. It retains Calibre UUIDs,
+sort fields, author order, series positions, descriptions, publishers, dates,
+languages, identifiers, ratings and available page counts. It omits tags,
+custom fields, annotations and reading state. Keep the original library
+until you have verified the migration.
+
+### Load a named volume
+
+Use a **new, empty volume** with the service stopped. The following commands
+run against the current Docker host. To target a remote Docker host over
+SSH, set `DOCKER_HOST=ssh://user@server` in the environment first. The tar
+stream passes through the Docker client, so the export stays on your local
+machine. The helper containers are removed when they exit.
+
+```bash
+set -o pipefail
+docker volume create ebook-library
+docker run --rm -v ebook-library:/library alpine sh -ec '
+  test -z "$(ls -A /library)"
+  chown 10001:10001 /library
+' && tar -C ./export -cf - . | docker run --rm -i --user 10001:10001 \
+  -v ebook-library:/library alpine tar -xf - -C /library
+```
+
+Check that the copy succeeded before starting the service with the same
+volume mounted at `/data/library`. If a transfer fails, use a fresh volume
+for the retry. Back up the complete volume with the service stopped to keep
+the catalog, files, covers and receipts together.
 
 ## Import ACSM tickets
 
@@ -39,14 +91,15 @@ longer part of the container.
 
 ```sh
 activation="$HOME/.config/ebook-manager/activation"
-docker run --rm --user "$(id -u):$(id -g)" -p 127.0.0.1:8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 \
   -v "$PWD/data/inbox:/data/inbox:ro" \
-  -v "$PWD/data/library:/data/library" \
+  -v ebook-library:/data/library \
   -v "$activation:/run/ebook-manager/activation" \
   ebook-manager
 ```
 
-Run one instance per inbox and activation. The activation mount must be
+Run one instance per inbox and activation. Ensure UID 10001 can read the
+inbox and access the activation directory. The activation mount must be
 writable so the service can cache distributor authorizations and certificates.
 Only allow trusted sources to write tickets, which specify where to send
 fulfillment requests. HTTPS endpoints must have valid TLS certificates.
@@ -58,6 +111,9 @@ seconds, waiting for two matching observations before submitting a ticket.
 - The inbox can be read-only. Each successful download goes into a library
   subdirectory named for the ticket's SHA-256 digest. Keeping that directory
   prevents another fulfillment after a restart or a ticket rename.
+  The watcher registers the file and its SHA-256 in SQLite using the file
+  stem as the title. If registration fails after the receipt was written,
+  retrying the ticket completes registration without fulfilling it again.
 - A failure leaves the input intact. Check the logs, correct the issue, then
   touch the ticket or restart the service to retry it.
 - Before publishing a new book, the service automatically decrypts Adobe
@@ -68,14 +124,9 @@ seconds, waiting for two matching observations before submitting a ticket.
   no receipt. Check that the activation belongs to the account that fulfilled
   the ticket before retrying. A retry submits the ticket again.
 
-This applies only to new ACSM imports. Existing receipt directories and books
-added directly to the library are left alone. The importer handles standard
-and hardened ADEPT keys and preserves EPUB font obfuscation. It does not
-handle PassHash credentials, password-protected PDFs or other DRM systems.
-
-When migrating from the Python service, reuse your existing library, inbox
-and activation mounts. Book IDs and receipt directories are unchanged.
-Fulfillment runs in Go, so remove any `EBOOK_PLUGIN` setting or plugin mount.
+The importer handles standard and hardened ADEPT keys and preserves EPUB
+font obfuscation. It does not handle PassHash credentials, password-protected
+PDFs or other DRM systems.
 
 ## Configuration
 
@@ -107,6 +158,7 @@ gofmt -l .
 go mod tidy -diff
 go vet ./...
 go test -race ./...
+python3 -m unittest discover -s scripts
 CGO_ENABLED=0 go build -trimpath -o ebook-manager .
 ```
 
@@ -135,7 +187,7 @@ PATH="$PWD/.venv/bin:$PATH" ACSM_INPUT_ZIP="$HOME/Downloads/ACSM_Input_v0.1.1.zi
   go test -race -count=1 -v -run '^TestPluginParity$' ./internal/adept
 ```
 
-Python and the plugin are test dependencies only. The scratch image is unchanged.
+The production image includes neither Python nor the plugin.
 
 ## License
 

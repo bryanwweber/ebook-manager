@@ -23,7 +23,7 @@ func newInbox(t *testing.T) (*inbox, *[]string) {
 		write(t, filepath.Join(cfg.activation, name), "")
 	}
 	var calls []string
-	i := &inbox{cfg: cfg, fulfill: func(ctx context.Context, activation string, data []byte, work string) error {
+	i := &inbox{cfg: cfg, db: openDB(t, cfg.library), fulfill: func(ctx context.Context, activation string, data []byte, work string) error {
 		calls = append(calls, string(data))
 		if string(data) == "reject" {
 			return errors.New("private license")
@@ -70,7 +70,7 @@ func TestStableAndDuplicateTickets(t *testing.T) {
 	}
 	write(t, ticket, "second")
 	scan(t, i, 2)
-	scan(t, &inbox{cfg: i.cfg, fulfill: i.fulfill}, 2)
+	scan(t, &inbox{cfg: i.cfg, db: openDB(t, i.cfg.library), fulfill: i.fulfill}, 2)
 	if !slices.Equal(*calls, []string{"first", "second"}) {
 		t.Fatal(*calls)
 	}
@@ -97,7 +97,7 @@ func TestFailedTickets(t *testing.T) {
 		t.Fatal(*calls, logs.String())
 	}
 	files, err := os.ReadDir(i.cfg.library)
-	if err != nil || len(files) != 1 {
+	if err != nil || len(files) != 2 {
 		t.Fatal(files, err)
 	}
 	if err = os.Remove(filepath.Join(i.cfg.activation, "devicesalt")); err != nil {
@@ -142,7 +142,7 @@ func TestWatchAndDownload(t *testing.T) {
 	write(t, filepath.Join(i.cfg.inbox, "new.ASCM"), "new book")
 	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
 		items := entries(t, h)
-		if len(items) == 1 && get(h, items[0].Link.Href).Body.String() == "new book" {
+		if len(items) == 1 && get(h, items[0].Links[0].Href).Body.String() == "new book" {
 			return
 		}
 	}
@@ -174,7 +174,7 @@ func TestShutdownCancelsImport(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("watcher did not stop")
 	}
-	if files, err := os.ReadDir(i.cfg.library); err != nil || len(files) != 0 {
+	if files, err := os.ReadDir(i.cfg.library); err != nil || len(files) != 1 || files[0].Name() != "library.db" {
 		t.Fatal(files, err)
 	}
 }
@@ -189,7 +189,23 @@ func TestProcessingFailureDoesNotPublish(t *testing.T) {
 	if err := i.importBook(t.Context(), "test.acsm", []byte("ticket")); err != adept.ErrProcessing {
 		t.Fatalf("expected only the safe processing error, got %v", err)
 	}
-	if files, err := os.ReadDir(i.cfg.library); err != nil || len(files) != 0 {
+	if files, err := os.ReadDir(i.cfg.library); err != nil || len(files) != 1 || files[0].Name() != "library.db" {
 		t.Fatal("failed processing left a receipt or a staged file", files, err)
+	}
+}
+
+func TestRegistrationRetry(t *testing.T) {
+	i, calls := newInbox(t)
+	i.db.Close()
+	data := []byte("retry")
+	if err := i.importBook(t.Context(), "retry.acsm", data); err == nil {
+		t.Fatal("registered with closed database")
+	}
+	i.db = openDB(t, i.cfg.library)
+	if err := i.importBook(t.Context(), "retry.acsm", data); err != nil {
+		t.Fatal(err)
+	}
+	if len(*calls) != 1 || len(entries(t, handler(t, i.cfg.library))) != 1 {
+		t.Fatal("receipt retry failed", *calls)
 	}
 }

@@ -21,6 +21,7 @@ jobs:
         run: |
           test -z "$(gofmt -l .)"
           go mod tidy -diff
+          python3 -m unittest discover -s scripts
           go vet ./...
           go test -race ./...
           CGO_ENABLED=0 go build -trimpath .
@@ -57,18 +58,25 @@ jobs:
         run: |
           docker build --pull --tag ebook-manager .
           test "$(docker image inspect -f '{{.Config.User}}' ebook-manager)" = "10001:10001"
-          docker run --detach --name books -p 127.0.0.1:8080:8080 ebook-manager
-          trap 'docker logs books; docker rm -f books' EXIT
+          PYTHONPATH=scripts python3 -c 'from pathlib import Path; from test_import_calibre import fixture; fixture(Path("smoke/source"))'
+          python3 scripts/import_calibre.py --source smoke/source --destination smoke/export
+          volume=$(docker volume create)
+          trap 'docker logs books; docker rm -f books; docker volume rm "$volume"' EXIT
+          docker run --rm -v "$volume:/library" alpine chown 10001:10001 /library
+          tar -C smoke/export -cf - . | docker run --rm -i --user 10001:10001 \
+            -v "$volume:/library" alpine tar -xf - -C /library
+          docker run --detach --name books -v "$volume:/data/library" -p 127.0.0.1:8080:8080 ebook-manager
           docker cp books:/usr/share/doc/ebook-manager "$RUNNER_TEMP/ebook-docs"
           cmp LICENSE "$RUNNER_TEMP/ebook-docs/LICENSE"
           cmp NOTICE "$RUNNER_TEMP/ebook-docs/NOTICE"
           tar -xOf "$RUNNER_TEMP/ebook-docs/source.tar.gz" internal/adept/fulfill.go | cmp - internal/adept/fulfill.go
-          printf 'sample book' > sample.epub
-          docker cp sample.epub books:/data/library/sample.epub
           curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/opds > feed.xml
           grep -q 'http://www.w3.org/2005/Atom' feed.xml
-          url=$(grep -oE 'http://127[.]0[.]0[.]1:8080/books/[a-f0-9-]+' feed.xml)
-          test "$(curl -fsS "$url")" = "sample book"
+          grep -q 'The Title' feed.xml
+          grep -oE 'http://127[.]0[.]0[.]1:8080/books/[a-f0-9-]+' feed.xml > urls
+          test "$(wc -l < urls)" -eq 2
+          test "$(curl -fsS "$(head -1 urls)")" = "sample book"
+          test "$(curl -fsS "$(tail -1 urls)")" = "pdf"
       - name: Sign in to GHCR
         if: needs.checks.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
