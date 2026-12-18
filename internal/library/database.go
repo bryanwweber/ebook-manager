@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"path/filepath"
 	"time"
-	"uuid"
 
 	_ "modernc.org/sqlite"
 )
@@ -17,7 +16,10 @@ import (
 //go:embed schema.sql
 var schema string
 
-type DB struct{ *sql.DB }
+type DB struct {
+	*sql.DB
+	dir string
+}
 
 func Open(dir string) (*DB, error) {
 	path, err := filepath.Abs(filepath.Join(dir, "library.db"))
@@ -33,7 +35,7 @@ func Open(dir string) (*DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("open library: %w", err)
 	}
-	return &DB{db}, nil
+	return &DB{db, filepath.Dir(path)}, nil
 }
 
 func initialize(db *sql.DB) error {
@@ -113,23 +115,4 @@ func (db *DB) HasFile(ctx context.Context, path string) (bool, error) {
 	var exists bool
 	err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM files WHERE relative_path=?)", path).Scan(&exists)
 	return exists, err
-}
-
-func (db *DB) AddFulfillment(ctx context.Context, title string, f File, digest string) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	id := uuid.New().String()
-	now := time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
-	if _, err = tx.ExecContext(ctx, `INSERT INTO books(id,title,title_sort,date_added,last_modified)
-        VALUES(?,?,?,?,?)`, id, title, title, now, now); err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO files(id,book_id,format,relative_path,size_bytes,sha256)
-        VALUES(?,?,?,?,?,?)`, uuid.New().String(), id, f.Format, f.Path, f.Size, digest); err != nil {
-		return err
-	}
-	return tx.Commit()
 }

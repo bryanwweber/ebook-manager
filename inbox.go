@@ -15,6 +15,7 @@ import (
 
 	"github.com/bryanwweber/ebook-manager/internal/adept"
 	"github.com/bryanwweber/ebook-manager/internal/library"
+	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
 type observation struct {
@@ -198,5 +199,13 @@ func (i *inbox) register(ctx context.Context, dest string) error {
 		return err
 	}
 	file := library.File{Path: relative, Format: strings.ToUpper(ext[1:]), Size: size}
-	return i.db.AddFulfillment(ctx, strings.TrimSuffix(name, ext), file, fmt.Sprintf("%x", hash.Sum(nil)))
+	m, err := metadata.Extract(f, size, file.Format)
+	if err != nil {
+		// Parser errors can include private document contents.
+		slog.Warn("Could not read all embedded metadata", "format", file.Format)
+	}
+	if m.Title == "" {
+		m.Title = strings.TrimSuffix(name, ext)
+	}
+	return i.db.AddFulfillment(ctx, m, file, fmt.Sprintf("%x", hash.Sum(nil)))
 }

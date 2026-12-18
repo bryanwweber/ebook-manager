@@ -111,9 +111,9 @@ seconds, waiting for two matching observations before submitting a ticket.
 - The inbox can be read-only. Each successful download goes into a library
   subdirectory named for the ticket's SHA-256 digest. Keeping that directory
   prevents another fulfillment after a restart or a ticket rename.
-  The watcher registers the file and its SHA-256 in SQLite using the file
-  stem as the title. If registration fails after the receipt was written,
-  retrying the ticket completes registration without fulfilling it again.
+  The watcher registers the file, its SHA-256 and its embedded metadata in
+  SQLite. If registration fails after the receipt was written, retrying the
+  ticket completes registration without fulfilling it again.
 - A failure leaves the input intact. Check the logs, correct the issue, then
   touch the ticket or restart the service to retry it.
 - Before publishing a new book, the service automatically decrypts Adobe
@@ -127,6 +127,29 @@ seconds, waiting for two matching observations before submitting a ticket.
 The importer handles standard and hardened ADEPT keys and preserves EPUB
 font obfuscation. It does not handle PassHash credentials, password-protected
 PDFs or other DRM systems.
+
+### Embedded book metadata
+
+New ACSM imports read metadata locally from the finished EPUB or PDF. This
+step makes no network requests and leaves the book unchanged. Existing
+catalog entries and the one-time Calibre import keep their original metadata.
+
+- EPUBs use the package document referenced by `META-INF/container.xml`.
+  The importer reads titles, ordered authors, sort names, languages,
+  publication dates, descriptions, publishers, identifiers, series and
+  positions, and embedded Calibre ratings. It copies declared JPEG, PNG
+  or GIF covers to `covers/` under the library root.
+- PDFs prefer XMP values and fill gaps from the document information
+  dictionary and catalog. The page count comes from the PDF page tree.
+  File creation dates are never used as publication dates.
+
+The OPDS feed displays the title and authors. The remaining fields are
+stored for future browsing. Missing sort names default to the displayed
+names. If a title is unavailable, the file stem is used. Unreadable
+metadata does not prevent registration. The importer limits each XML
+document to 4 MiB and each cover to 12 MiB. It skips metadata extraction
+for PDFs larger than 256 MiB because the PDF reader loads objects into
+memory.
 
 ## Configuration
 

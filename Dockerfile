@@ -4,6 +4,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
 COPY internal/adept/*.go ./internal/adept/
+COPY internal/metadata/*.go ./internal/metadata/
 COPY internal/library/*.go internal/library/schema.sql ./internal/library/
 RUN go mod vendor && \
     CGO_ENABLED=0 go build -mod=vendor -trimpath -ldflags="-s -w" -o /ebook-manager . && \

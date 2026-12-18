@@ -1,10 +1,14 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"log"
 	"os"
 	"path/filepath"
@@ -207,5 +211,83 @@ func TestRegistrationRetry(t *testing.T) {
 	}
 	if len(*calls) != 1 || len(entries(t, handler(t, i.cfg.library))) != 1 {
 		t.Fatal("receipt retry failed", *calls)
+	}
+}
+
+func TestRegisterEmbeddedMetadata(t *testing.T) {
+	i, calls := newInbox(t)
+	if _, err := i.db.Exec(`INSERT INTO authors VALUES(7,'Ada Smith','Smith, Ada');
+        INSERT INTO series VALUES(10,'An Arc','Arc, An')`); err != nil {
+		t.Fatal(err)
+	}
+	var cover, book bytes.Buffer
+	if err := png.Encode(&cover, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+	w := zip.NewWriter(&book)
+	for path, content := range map[string]string{
+		"META-INF/container.xml": `<container><rootfiles><rootfile full-path="pkg.opf"/></rootfiles></container>`,
+		"pkg.opf": `<package><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:title>The Book</dc:title><meta name="calibre:title_sort" content="Book, The"/>
+            <dc:creator>Ada Smith</dc:creator><dc:creator>Someone Else</dc:creator><dc:creator>Ada Smith</dc:creator>
+            <dc:language>en</dc:language><dc:language>en-GB</dc:language>
+            <dc:publisher>Press</dc:publisher><dc:date>2023-01-02</dc:date><dc:description>Summary</dc:description>
+            <dc:identifier>urn:isbn:0123456789</dc:identifier><dc:identifier>urn:isbn:0123456789</dc:identifier>
+            <meta name="calibre:series" content="An Arc"/><meta name="calibre:series_index" content="2.5"/>
+            <meta name="calibre:rating" content="7"/><meta name="cover" content="front"/>
+        </metadata><manifest><item id="front" href="image.png"/></manifest></package>`,
+		"image.png": cover.String(),
+	} {
+		f, err := w.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = f.Write([]byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := i.importBook(t.Context(), "sample.acsm", book.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := handler(t, i.cfg.library)
+	items := entries(t, h)
+	if len(*calls) != 1 || len(items) != 1 || items[0].Title != "The Book" || items[0].Authors == nil || items[0].Authors.Name != "Ada Smith & Someone Else" {
+		t.Fatal("unexpected catalog", items)
+	}
+	if !bytes.Equal(get(h, items[0].Links[0].Href).Body.Bytes(), book.Bytes()) {
+		t.Fatal("changed book")
+	}
+	var path, digest string
+	err := i.db.QueryRow(`SELECT b.cover_path,f.sha256 FROM books b
+      JOIN files f ON f.book_id=b.id JOIN book_series bs ON bs.book_id=b.id
+      JOIN book_languages l ON l.book_id=b.id JOIN identifiers i ON i.book_id=b.id
+      JOIN book_authors a ON a.book_id=b.id JOIN authors au ON a.author_id=au.id
+      WHERE b.title_sort='Book, The' AND b.publisher='Press' AND b.description='Summary'
+        AND b.publication_date='2023-01-02' AND b.rating=7 AND b.page_count IS NULL
+        AND a.position=0 AND au.id=7 AND au.sort_name='Smith, Ada'
+        AND bs.series_id=10 AND bs.position=2.5 AND l.language='eng'
+        AND i.type='isbn' AND i.value='0123456789'`).Scan(&path, &digest)
+	if err != nil || digest != fmt.Sprintf("%x", sha256.Sum256(book.Bytes())) {
+		t.Fatal(err, digest)
+	}
+	data, err := os.ReadFile(filepath.Join(i.cfg.library, path))
+	if err != nil || !bytes.Equal(data, cover.Bytes()) {
+		t.Fatal("missing cover", err)
+	}
+}
+
+func TestMetadataFallback(t *testing.T) {
+	i, _ := newInbox(t)
+	if err := i.importBook(t.Context(), "sample.acsm", []byte("malformed epub")); err != nil {
+		t.Fatal(err)
+	}
+	items := entries(t, handler(t, i.cfg.library))
+	if len(items) != 1 || items[0].Title != "A book" || items[0].Authors != nil {
+		t.Fatal(items)
 	}
 }
