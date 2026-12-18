@@ -111,7 +111,7 @@ func TestFulfill(t *testing.T) {
 	for range 2 {
 		work := t.TempDir()
 		ticket := []byte(`<fulfillmentToken xmlns="` + ns + `"><operatorURL>` + server.URL + `</operatorURL></fulfillmentToken>` + "\r\n")
-		if err := Fulfill(t.Context(), dir, ticket, work); err != nil {
+		if _, err := downloadLicensedBook(t.Context(), dir, ticket, work); err != nil {
 			t.Fatal(err)
 		}
 		book, err := zip.OpenReader(filepath.Join(work, "_Title_.epub"))

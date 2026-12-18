@@ -38,45 +38,45 @@ func filename(title string) string {
 	return name
 }
 
-func download(ctx context.Context, work, src, title string, rights []byte, resource string) error {
+func download(ctx context.Context, work, src, title string, rights []byte, resource string) (string, error) {
 	body, err := send(ctx, src, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer body.Close()
 	tmp, err := os.CreateTemp(work, ".download-*")
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tmp.Close()
 	size, err := io.Copy(tmp, body)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var header [4]byte
 	if _, err = tmp.ReadAt(header[:], 0); err != nil {
-		return err
+		return "", err
 	}
 	base := filepath.Join(work, filename(title))
 	switch {
 	case string(header[:2]) == "PK":
 		if err = writeEPUB(tmp, size, base+".epub", rights); err != nil {
-			return err
+			return "", err
 		}
 		if err = tmp.Close(); err != nil {
-			return err
+			return "", err
 		}
-		return os.Remove(tmp.Name())
+		return base + ".epub", os.Remove(tmp.Name())
 	case string(header[:]) == "%PDF":
 		if err = appendLicense(tmp, size, rights, resource); err != nil {
-			return err
+			return "", err
 		}
 		if err = tmp.Close(); err != nil {
-			return err
+			return "", err
 		}
-		return os.Rename(tmp.Name(), base+".pdf")
+		return base + ".pdf", os.Rename(tmp.Name(), base+".pdf")
 	default:
-		return errors.New("unknown book format")
+		return "", errors.New("unknown book format")
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/bryanwweber/ebook-manager/internal/adept"
 )
 
 func newInbox(t *testing.T) (*inbox, *[]string) {
@@ -169,5 +172,20 @@ func TestShutdownCancelsImport(t *testing.T) {
 	}
 	if files, err := os.ReadDir(i.cfg.library); err != nil || len(files) != 0 {
 		t.Fatal(files, err)
+	}
+}
+
+func TestProcessingFailureDoesNotPublish(t *testing.T) {
+	i, _ := newInbox(t)
+	i.fulfill = func(_ context.Context, _ string, _ []byte, work string) error {
+		write(t, filepath.Join(work, "licensed.epub"), "encrypted")
+		write(t, filepath.Join(work, ".processed-partial"), "partial")
+		return fmt.Errorf("%w: private license", adept.ErrProcessing)
+	}
+	if err := i.importBook(t.Context(), []byte("ticket")); err != adept.ErrProcessing {
+		t.Fatalf("expected only the safe processing error, got %v", err)
+	}
+	if files, err := os.ReadDir(i.cfg.library); err != nil || len(files) != 0 {
+		t.Fatal("failed processing left a receipt or a staged file", files, err)
 	}
 }

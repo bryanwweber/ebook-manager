@@ -163,7 +163,7 @@ func TestPluginParity(t *testing.T) {
 			expected := trace
 			trace = nil
 			mu.Unlock()
-			err := Fulfill(t.Context(), copyDir, []byte(ticket), goWork)
+			_, err := downloadLicensedBook(t.Context(), copyDir, []byte(ticket), goWork)
 			mu.Lock()
 			defer mu.Unlock()
 			if want != tc.wantSuccess || (err == nil) != want || !slices.Equal(expected, trace) {

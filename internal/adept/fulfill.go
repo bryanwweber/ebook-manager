@@ -15,36 +15,58 @@ import (
 	"github.com/beevik/etree"
 )
 
-// Fulfill writes a single rights-bearing book into a private staging directory.
+// Fulfill processes one ticket in the inbox worker's private staging directory.
+// Only the completed book is eligible for publication.
 func Fulfill(ctx context.Context, dir string, data []byte, work string) error {
-	ticket, err := parse(data)
+	book, err := downloadLicensedBook(ctx, dir, data, work)
 	if err != nil {
 		return err
 	}
+	if err := book.process(ctx); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return ErrProcessing
+	}
+	return ctx.Err()
+}
+
+type licensedBook struct {
+	path       string
+	activation *activation
+	token      *etree.Element
+}
+
+// downloadLicensedBook performs the same licensed download as ACSM Input.
+func downloadLicensedBook(ctx context.Context, dir string, data []byte, work string) (*licensedBook, error) {
+	ticket, err := parse(data)
+	if err != nil {
+		return nil, err
+	}
 	operator := strings.TrimRight(value(ticket, "operatorURL"), "/")
 	if ticket.Tag != "fulfillmentToken" || operator == "" {
-		return errors.New("invalid ticket")
+		return nil, errors.New("invalid ticket")
 	}
 	if !strings.Contains(operator, "://") {
 		operator = "http://" + operator
 	}
 	a, err := loadActivation(dir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	item, id, err := a.redeem(ctx, operator, ticket)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	token := child(item, "licenseToken")
 	licenseURL := value(token, "licenseURL")
 	src := value(item, "src")
 	if licenseURL == "" || src == "" {
-		return errors.New("invalid fulfillment response")
+		return nil, errors.New("invalid fulfillment response")
 	}
 	cert, err := a.certificate(ctx, id, operator, licenseURL)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rights := document("rights")
 	rights.AddChild(standalone(token))
@@ -53,7 +75,7 @@ func Fulfill(ctx context.Context, dir string, data []byte, work string) error {
 	add(service, "certificate", cert)
 	license, err := encode(rights)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	title := ""
 	if metadata := child(item, "metadata"); metadata != nil {
@@ -64,7 +86,11 @@ func Fulfill(ctx context.Context, dir string, data []byte, work string) error {
 			}
 		}
 	}
-	return download(ctx, work, src, title, license, value(token, "resource"))
+	path, err := download(ctx, work, src, title, license, value(token, "resource"))
+	if err != nil {
+		return nil, err
+	}
+	return &licensedBook{path: path, activation: a, token: token}, nil
 }
 
 func send(ctx context.Context, endpoint string, body []byte) (io.ReadCloser, error) {

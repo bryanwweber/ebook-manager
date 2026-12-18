@@ -60,8 +60,18 @@ seconds, waiting for two matching observations before submitting a ticket.
   prevents another fulfillment after a restart or a ticket rename.
 - A failure leaves the input intact. Check the logs, correct the issue, then
   touch the ticket or restart the service to retry it.
-- Books retain their original rights and require a compatible, authorized
-  reader. The service embeds the license in the EPUB or PDF.
+- Before publishing a new book, the service automatically decrypts Adobe
+  ADEPT EPUBs and EBX PDFs using the `privateLicenseKey` in `activation.xml`.
+  The library receives one readable file. No Calibre installation, separate
+  key export or extra mount is needed.
+- If processing fails, the service discards the staged download and leaves
+  no receipt. Check that the activation belongs to the account that fulfilled
+  the ticket before retrying. A retry submits the ticket again.
+
+This applies only to new ACSM imports. Existing receipt directories and books
+added directly to the library are left alone. The importer handles standard
+and hardened ADEPT keys and preserves EPUB font obfuscation. It does not
+handle PassHash credentials, password-protected PDFs or other DRM systems.
 
 When migrating from the Python service, reuse your existing library, inbox
 and activation mounts. Book IDs and receipt directories are unchanged.
@@ -109,8 +119,10 @@ Only successful tag pushes publish the tested image to
 CI also runs the Go implementation and the standalone
 [ACSM Input v0.1.1 release](https://github.com/Leseratte10/acsm-calibre-plugin/releases/tag/v0.1.1)
 against the same local distributor. The test compares request order, vendor
-selection, signed XML, success or failure, and the resulting EPUB and PDF
-licenses. It verifies the release ZIP's SHA-256 before loading the plugin.
+selection, signed XML, success or failure, and the EPUB and PDF licenses
+before decryption. It verifies the release ZIP's SHA-256 before loading the
+plugin. Separate Go tests import encrypted fixtures through the same local
+distributor and reopen the results to check the decrypted content.
 
 To run this check locally, download `ACSM_Input_v0.1.1.zip` from the release
 and use a disposable Python environment. Set the archive path to its absolute
@@ -127,10 +139,14 @@ Python and the plugin are test dependencies only. The scratch image is unchanged
 
 ## License
 
-Ebook Manager is licensed under the [GNU General Public License](LICENSE),
-version 3 or, at your option, any later version (`GPL-3.0-or-later`).
+The combined service is distributed under version 3 of the
+[GNU General Public License](LICENSE). The original Ebook Manager code
+remains available under `GPL-3.0-or-later`.
 The Go fulfillment code in `internal/adept` is a port of parts of
 [ACSM Input v0.1.1](https://github.com/Leseratte10/acsm-calibre-plugin/tree/v0.1.1).
+The ADEPT processing code adapts the EPUB and PDF handlers from
+[DeDRM](https://github.com/noDRM/DeDRM_tools/tree/master/DeDRM_plugin)
+under `GPL-3.0-only`.
 See [NOTICE](NOTICE) for attribution and modification details.
 
 Each image includes the license, notices and a source archive with the

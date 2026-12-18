@@ -110,6 +110,9 @@ func appendLicense(file *os.File, size int64, rights []byte, resource string) er
 	if err != nil {
 		return err
 	}
+	if tr["Encrypt"] == nil {
+		return nil
+	}
 	ref, ok := tr["Encrypt"].(parser.IndirectRef)
 	count, valid := tr["Size"].(parser.Integer)
 	if !ok || !valid || ref.ObjectNumber <= 0 || ref.GenerationNumber < 0 || ref.GenerationNumber > 65535 || count <= parser.Integer(ref.ObjectNumber) || resource == "" {

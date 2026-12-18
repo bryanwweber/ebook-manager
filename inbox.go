@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/bryanwweber/ebook-manager/internal/adept"
 )
 
 type observation struct {
@@ -118,6 +120,9 @@ func (i *inbox) importBook(ctx context.Context, data []byte) error {
 		// Never log signed URLs, server responses or license data.
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if errors.Is(err, adept.ErrProcessing) {
+			return adept.ErrProcessing
 		}
 		return errors.New("fulfillment failed")
 	}

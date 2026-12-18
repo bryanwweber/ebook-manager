@@ -2,11 +2,11 @@ Ebook Manager
 Copyright (C) 2026 Ebook Manager contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 
-You may redistribute and modify Ebook Manager under the GNU General Public
-License as published by the Free Software Foundation, either version 3
-or (at your option) any later version. Ebook Manager comes without any
-warranty, including the implied warranties of merchantability and fitness
-for a particular purpose. See LICENSE for the full terms.
+You may redistribute and modify the original Ebook Manager code under the
+GNU General Public License as published by the Free Software Foundation,
+either version 3 or (at your option) any later version. Ebook Manager
+comes without any warranty, including the implied warranties of
+merchantability and fitness for a particular purpose. See LICENSE for the full terms.
 
 ACSM Input for Calibre
 Copyright (c) 2021-2026 Leseratte10
@@ -18,6 +18,19 @@ the inbox worker. This includes signing requests, authenticating with
 distributors, retrieving books and embedding EPUB and PDF licenses.
 ACSM Input is licensed under GPL-3.0-or-later. Its authors credit the
 LGPL-3.0-or-later library libgourou by Grégory Soutadé.
+
+DeDRM for Calibre
+https://github.com/noDRM/DeDRM_tools/tree/master/DeDRM_plugin
+ineptepub.py 8.0, Copyright © 2009-2022 i♥cabbages, Apprentice Harper et al.
+ineptpdf.py 10.0.4, Copyright © 2009-2020 i♥cabbages, Apprentice Harper et al.
+Copyright © 2021-2022 noDRM et al.
+
+On 2026-12-18, Ebook Manager contributors adapted the ADEPT key handling,
+EPUB resource processing and PDF EBX object decryption to Go in
+internal/adept/{decrypt,epub,decrypt_pdf}.go. The service uses the existing
+ACSM activation and its own ZIP and PDF processing pipeline. These adaptations
+are licensed under GPL-3.0-only. The combined service is distributed under
+version 3 of the GNU General Public License. See LICENSE for the full terms.
 
 Go and third-party modules retain their own licenses. The container
 includes Go's license in LICENSE.go and the module licenses under vendor/

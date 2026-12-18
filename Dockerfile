@@ -12,7 +12,7 @@ COPY LICENSE NOTICE Dockerfile .dockerignore ./
 RUN tar -czf /source.tar.gz LICENSE NOTICE Dockerfile .dockerignore go.mod go.sum *.go internal vendor
 
 FROM scratch
-LABEL org.opencontainers.image.licenses="GPL-3.0-or-later"
+LABEL org.opencontainers.image.licenses="GPL-3.0-only"
 COPY --from=build /src/LICENSE /src/NOTICE /source.tar.gz /usr/share/doc/ebook-manager/
 COPY --from=build /usr/local/go/LICENSE /usr/share/doc/ebook-manager/LICENSE.go
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
