@@ -89,7 +89,11 @@ func TestFailedTickets(t *testing.T) {
 		write(t, filepath.Join(i.cfg.inbox, name+".acsm"), data)
 	}
 	scan(t, i, 3)
-	if !slices.Equal(*calls, []string{"reject", "failed download", "success"}) || strings.Count(logs.String(), "Could not import") != 2 || strings.Contains(logs.String(), "private license") {
+	if !slices.Equal(*calls, []string{"reject", "failed download", "success"}) ||
+		strings.Count(logs.String(), "INFO Received ACSM request") != 3 ||
+		strings.Count(logs.String(), "INFO Imported book") != 1 ||
+		strings.Count(logs.String(), "ERROR Could not import ACSM request") != 2 ||
+		strings.Contains(logs.String(), "private license") {
 		t.Fatal(*calls, logs.String())
 	}
 	files, err := os.ReadDir(i.cfg.library)
@@ -99,7 +103,7 @@ func TestFailedTickets(t *testing.T) {
 	if err = os.Remove(filepath.Join(i.cfg.activation, "devicesalt")); err != nil {
 		t.Fatal(err)
 	}
-	if err = i.importBook(t.Context(), []byte("new")); err == nil || len(*calls) != 3 {
+	if err = i.importBook(t.Context(), "new.acsm", []byte("new")); err == nil || len(*calls) != 3 {
 		t.Fatal("missing activation")
 	}
 }
@@ -122,7 +126,7 @@ func TestInvalidOutput(t *testing.T) {
 			}
 			return nil
 		}
-		if err := i.importBook(t.Context(), []byte(name)); err == nil {
+		if err := i.importBook(t.Context(), "test.acsm", []byte(name)); err == nil {
 			t.Error(name)
 		}
 	}
@@ -182,7 +186,7 @@ func TestProcessingFailureDoesNotPublish(t *testing.T) {
 		write(t, filepath.Join(work, ".processed-partial"), "partial")
 		return fmt.Errorf("%w: private license", adept.ErrProcessing)
 	}
-	if err := i.importBook(t.Context(), []byte("ticket")); err != adept.ErrProcessing {
+	if err := i.importBook(t.Context(), "test.acsm", []byte("ticket")); err != adept.ErrProcessing {
 		t.Fatalf("expected only the safe processing error, got %v", err)
 	}
 	if files, err := os.ReadDir(i.cfg.library); err != nil || len(files) != 0 {

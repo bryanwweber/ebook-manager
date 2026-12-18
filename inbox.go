@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,7 +33,7 @@ type inbox struct {
 func (i *inbox) watch(ctx context.Context) {
 	for ctx.Err() == nil {
 		if err := i.scan(ctx); err != nil {
-			log.Printf("Cannot scan the inbox: %v", err)
+			slog.Error("Cannot scan the inbox", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -64,7 +64,13 @@ func (i *inbox) scan(ctx context.Context) error {
 			continue
 		}
 		info, err := file.Info()
-		if err != nil || !info.Mode().IsRegular() {
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				slog.Warn("Cannot inspect ACSM request", "ticket", name, "error", err)
+			}
+			continue
+		}
+		if !info.Mode().IsRegular() {
 			continue
 		}
 		previous := i.seen[name]
@@ -78,26 +84,35 @@ func (i *inbox) scan(ctx context.Context) error {
 		}
 		data, err := dir.ReadFile(name)
 		if err != nil {
-			log.Printf("Cannot read ticket %q: %v", name, err)
+			slog.Warn("Cannot read ACSM request", "ticket", name, "error", err)
 			continue
 		}
 		// Recheck after reading in case a sync replaced the ticket mid-copy.
-		if info, err = dir.Lstat(name); err != nil || !previous.matches(info) {
+		info, err = dir.Lstat(name)
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				slog.Warn("Cannot recheck ACSM request", "ticket", name, "error", err)
+			}
+			continue
+		}
+		if !previous.matches(info) {
 			continue
 		}
 		next[name] = observation{info: info, processed: true}
-		if err := i.importBook(ctx, data); err != nil {
-			log.Printf("Could not import %q: %v", name, err)
+		slog.Info("Received ACSM request", "ticket", name)
+		if err := i.importBook(ctx, name, data); err != nil {
+			slog.Error("Could not import ACSM request", "ticket", name, "error", err)
 		}
 	}
 	i.seen = next
 	return nil
 }
 
-func (i *inbox) importBook(ctx context.Context, data []byte) error {
+func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) error {
 	dest := filepath.Join(i.cfg.library, fmt.Sprintf("%x", sha256.Sum256(data)))
 	if info, err := os.Lstat(dest); err == nil {
 		if info.IsDir() {
+			slog.Info("Book already imported", "ticket", ticket)
 			return nil
 		}
 		return errors.New("import destination is occupied")
@@ -141,6 +156,6 @@ func (i *inbox) importBook(ctx context.Context, data []byte) error {
 	if err = os.Rename(work, dest); err != nil {
 		return err
 	}
-	log.Printf("Imported %q", info.Name())
+	slog.Info("Imported book", "ticket", ticket, "book", info.Name())
 	return nil
 }
