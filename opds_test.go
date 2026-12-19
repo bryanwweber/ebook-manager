@@ -32,14 +32,14 @@ func openDB(t *testing.T, dir string) *library.DB {
 	return db
 }
 
-func handler(t *testing.T, dir string) http.Handler {
+func handler(t *testing.T, dir string, proxies ...string) http.Handler {
 	t.Helper()
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { root.Close() })
-	return routes(root, openDB(t, dir))
+	return routes(root, openDB(t, dir), proxies...)
 }
 
 func get(h http.Handler, url string) *httptest.ResponseRecorder {
@@ -163,5 +163,25 @@ func TestConfig(t *testing.T) {
 	c, err := loadConfig()
 	if err != nil || c.activation != filepath.Join(os.Getenv("HOME"), "private") || c.interval.Milliseconds() != 20 {
 		t.Fatalf("%+v %v", c, err)
+	}
+}
+
+func TestForwardedCatalog(t *testing.T) {
+	h := handler(t, t.TempDir(), "192.0.2.1")
+	for _, tc := range []struct{ peer, proto, host, want string }{
+		{"192.0.2.1", "https", "books.example:8443", "https://books.example:8443/opds"},
+		{"192.0.2.2", "https", "spoof.example", "http://internal/opds"},
+		{"192.0.2.1", "ftp", "bad.example/path", "http://internal/opds"},
+	} {
+		r := httptest.NewRequest("GET", "http://internal/opds", nil)
+		r.RemoteAddr = tc.peer + ":1234"
+		r.Header.Set("X-Forwarded-Proto", tc.proto)
+		r.Header.Set("X-Forwarded-Host", tc.host)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var f feed
+		if err := xml.Unmarshal(w.Body.Bytes(), &f); err != nil || f.ID != tc.want {
+			t.Errorf("peer %s: got %q, want %q (error %v)", tc.peer, f.ID, tc.want, err)
+		}
 	}
 }

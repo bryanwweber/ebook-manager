@@ -7,7 +7,9 @@ import (
 	"errors"
 	"io/fs"
 	"mime"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"slices"
@@ -90,14 +92,25 @@ func catalog(ctx context.Context, db *library.DB, base string) ([]byte, error) {
 	return append([]byte(xml.Header), body...), err
 }
 
-func routes(root *os.Root, db *library.DB) http.Handler {
+func routes(root *os.Root, db *library.DB, proxies ...string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /opds", func(w http.ResponseWriter, r *http.Request) {
 		scheme := "http"
 		if r.TLS != nil {
 			scheme = "https"
 		}
-		body, err := catalog(r.Context(), db, scheme+"://"+r.Host)
+		host := r.Host
+		if peer, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && slices.Contains(proxies, peer) {
+			if proto := r.Header.Get("X-Forwarded-Proto"); proto == "https" || proto == "http" {
+				scheme = proto
+			}
+			if h := r.Header.Get("X-Forwarded-Host"); h != "" && !strings.Contains(h, ",") {
+				if u, err := url.Parse("//" + h); err == nil && u.Host == h && u.Hostname() != "" {
+					host = h
+				}
+			}
+		}
+		body, err := catalog(r.Context(), db, scheme+"://"+host)
 		if err != nil {
 			http.Error(w, "Cannot read library", http.StatusInternalServerError)
 			return

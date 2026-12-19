@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"math"
 	"net"
@@ -76,6 +77,16 @@ func run(ctx context.Context, addr string) error {
 	if err != nil {
 		return err
 	}
+	var proxies []string
+	for name := range strings.SplitSeq(os.Getenv("EBOOK_TRUSTED_PROXIES"), ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			ips, err := net.LookupHost(name)
+			if err != nil {
+				return fmt.Errorf("EBOOK_TRUSTED_PROXIES: %w", err)
+			}
+			proxies = append(proxies, ips...)
+		}
+	}
 	for _, dir := range []string{cfg.inbox, cfg.library} {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return err
@@ -95,7 +106,7 @@ func run(ctx context.Context, addr string) error {
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Handler: routes(root, db), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Handler: routes(root, db, proxies...), ReadHeaderTimeout: 10 * time.Second}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	worker := inbox{cfg: cfg, db: db, fulfill: adept.Fulfill}
