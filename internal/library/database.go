@@ -5,12 +5,15 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 //go:embed schema.sql
@@ -18,24 +21,36 @@ var schema string
 
 type DB struct {
 	*sql.DB
-	dir string
+	covers string
 }
 
-func Open(dir string) (*DB, error) {
-	path, err := filepath.Abs(filepath.Join(dir, "library.db"))
+func Open(database, covers string) (*DB, error) {
+	path, err := filepath.Abs(database)
 	if err != nil {
 		return nil, err
 	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return nil, fmt.Errorf("create database directory as UID %d GID %d: %w", os.Geteuid(), os.Getegid(), err)
+	}
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=rwc&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, err
 	}
 	if err := initialize(db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("open library: %w", err)
+		var sqliteErr *sqlite.Error
+		if errors.As(err, &sqliteErr) {
+			// Extended SQLite codes carry the primary result in the low byte.
+			switch sqliteErr.Code() & 0xff {
+			case sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_READONLY:
+				return nil, fmt.Errorf("open library %q: %w (check that %q is mounted read-write and writable by UID %d GID %d)", path, err, dir, os.Geteuid(), os.Getegid())
+			}
+		}
+		return nil, fmt.Errorf("open library %q: %w", path, err)
 	}
-	return &DB{db, filepath.Dir(path)}, nil
+	return &DB{DB: db, covers: covers}, nil
 }
 
 func initialize(db *sql.DB) error {

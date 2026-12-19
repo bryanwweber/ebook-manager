@@ -24,21 +24,24 @@ func (db *DB) AddFulfillment(ctx context.Context, m metadata.Metadata, f File, d
 		default:
 			return errors.New("invalid cover format")
 		}
-		root, err := os.OpenRoot(db.dir)
+		if err := os.MkdirAll(db.covers, 0700); err != nil {
+			return err
+		}
+		root, err := os.OpenRoot(db.covers)
 		if err != nil {
 			return err
 		}
 		defer root.Close()
-		if err = root.MkdirAll("covers", 0700); err != nil {
-			return err
-		}
-		cover = "covers/" + id + m.CoverExt
+		// Keep the same portable catalog path as a Calibre export. Only the
+		// physical directory changes when the cover store is mounted separately.
+		name := id + m.CoverExt
+		cover = "covers/" + name
 		defer func() {
 			if !committed {
-				root.Remove(cover)
+				root.Remove(name)
 			}
 		}()
-		if err = root.WriteFile(cover, m.Cover, 0600); err != nil {
+		if err = root.WriteFile(name, m.Cover, 0600); err != nil {
 			return err
 		}
 	}

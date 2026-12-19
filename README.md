@@ -42,6 +42,30 @@ curl -fsS http://127.0.0.1:8080/opds
 docker run --rm -v ebook-library:/data/library:ro alpine ls -la /data/library
 ```
 
+An empty library serves an empty feed at `/opds`. No Calibre files or
+pre-created database are required. Mount the **directory** containing
+the database read-write. SQLite creates the database and temporary
+journal files there. See [Configuration](#configuration) for separate mounts.
+
+If startup reports `unable to open database file (14)`, check the volume
+name, mount path and permissions. For a dedicated **empty** named volume
+owned by another user, stop the service and run the following once. Use
+the actual volume name from `docker volume ls` (Compose can prefix it with
+the project name). This example uses the image's default UID and GID and
+refuses to change a nonempty volume.
+
+```sh
+volume=ebook-library
+docker volume inspect "$volume" >/dev/null &&
+  docker run --rm -v "$volume:/library" alpine sh -ec '
+    test -z "$(ls -A /library)" || { echo "Volume is not empty" >&2; exit 1; }
+    chown 10001:10001 /library
+  '
+```
+
+Restart the service with the same volume. If you override the container
+user, grant that UID and GID write access instead.
+
 There is no built-in authentication. Use a trusted network or an
 authenticated reverse proxy for remote readers. Preserve the request's
 Host header when proxying the catalog.
@@ -160,7 +184,7 @@ catalog entries and the one-time Calibre import keep their original metadata.
   The importer reads titles, ordered authors, sort names, languages,
   publication dates, descriptions, publishers, identifiers, series and
   positions, and embedded Calibre ratings. It copies declared JPEG, PNG
-  or GIF covers to `covers/` under the library root.
+  or GIF covers to the configured cover directory.
 - PDFs prefer XMP values and fill gaps from the document information
   dictionary and catalog. The page count comes from the PDF page tree.
   File creation dates are never used as publication dates.
@@ -179,8 +203,37 @@ memory.
 | --- | --- | --- |
 | `EBOOK_INBOX` | `/data/inbox` | `data/inbox` |
 | `EBOOK_LIBRARY` | `/data/library` | `data/library` |
+| `EBOOK_DATABASE` | `/data/library/library.db` | `data/library/library.db` |
+| `EBOOK_COVERS` | `/data/library/covers` | `data/library/covers` |
 | `EBOOK_ACTIVATION` | `/run/ebook-manager/activation` | `~/.config/ebook-manager/activation` |
 | `EBOOK_POLL_SECONDS` | `5` | `5` |
+
+The service reads these settings at startup. `EBOOK_LIBRARY` holds book files,
+receipts and temporary downloads. Staging stays on the same filesystem as the
+books for atomic publication. By default, the database and covers follow
+`EBOOK_LIBRARY`. Set `EBOOK_DATABASE` to a file path and `EBOOK_COVERS` to a
+directory to place either elsewhere. Empty settings use their defaults.
+Relative paths start at the process working directory. A leading `~/`
+expands using `HOME`. Use absolute container paths in Docker.
+
+For example, use three pre-provisioned volumes writable by the container user.
+
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -e EBOOK_LIBRARY=/data/books \
+  -e EBOOK_DATABASE=/data/catalog/ebooks.sqlite \
+  -e EBOOK_COVERS=/data/artwork \
+  -v ebook-library:/data/books \
+  -v ebook-catalog:/data/catalog \
+  -v ebook-covers:/data/artwork \
+  ebook-manager
+```
+
+Changing paths does not move existing data. Stop the service and move the
+database and any SQLite sidecar files together before changing database
+locations. A missing database starts an empty catalog. Move the contents
+of the old cover directory into the new one. Keep the same book paths
+relative to the library root. Back up all configured stores together.
 
 The poll interval accepts positive fractional seconds. The HTTP listener
 defaults to `:8080`. Pass `-listen 127.0.0.1:8080` to bind only to loopback

@@ -54,10 +54,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build and smoke test
+      - name: Build and start with an empty named volume
         run: |
           docker build --pull --tag ebook-manager .
           test "$(docker image inspect -f '{{.Config.User}}' ebook-manager)" = "10001:10001"
+          volume=$(docker volume create)
+          trap 'docker logs empty-books; docker rm -f empty-books; docker volume rm "$volume"' EXIT
+          docker run --detach --name empty-books -v "$volume:/data/library" -p 127.0.0.1:8080:8080 ebook-manager
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/opds > empty.xml
+          grep -q 'http://www.w3.org/2005/Atom' empty.xml
+          docker stop empty-books
+          docker cp empty-books:/data/library/library.db "$RUNNER_TEMP/empty.db"
+          python3 - "$RUNNER_TEMP/empty.db" <<'PY'
+          import sqlite3, sys
+          with sqlite3.connect(sys.argv[1]) as db:
+              assert db.execute("SELECT count(*) FROM books").fetchone() == (0,)
+          PY
+      - name: Serve a Calibre import from a named volume
+        run: |
           PYTHONPATH=scripts python3 -c 'from pathlib import Path; from test_import_calibre import fixture; fixture(Path("smoke/source"))'
           python3 scripts/import_calibre.py --source smoke/source --destination smoke/export
           volume=$(docker volume create)

@@ -23,8 +23,8 @@ import (
 )
 
 type config struct {
-	inbox, library, activation string
-	interval                   time.Duration
+	inbox, library, database, covers, activation string
+	interval                                     time.Duration
 }
 
 func env(key, fallback string) string {
@@ -40,20 +40,25 @@ func loadConfig() (config, error) {
 	if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) || interval <= 0 {
 		return config{}, errors.New("EBOOK_POLL_SECONDS must be positive, finite and representable as a duration")
 	}
-	activation := env("EBOOK_ACTIVATION", "~/.config/ebook-manager/activation")
-	if strings.HasPrefix(activation, "~/") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return config{}, err
-		}
-		activation = filepath.Join(home, activation[2:])
-	}
-	return config{
+	root := env("EBOOK_LIBRARY", "data/library")
+	cfg := config{
 		inbox:      env("EBOOK_INBOX", "data/inbox"),
-		library:    env("EBOOK_LIBRARY", "data/library"),
-		activation: activation,
+		library:    root,
+		database:   env("EBOOK_DATABASE", filepath.Join(root, "library.db")),
+		covers:     env("EBOOK_COVERS", filepath.Join(root, "covers")),
+		activation: env("EBOOK_ACTIVATION", "~/.config/ebook-manager/activation"),
 		interval:   interval,
-	}, nil
+	}
+	for _, path := range []*string{&cfg.inbox, &cfg.library, &cfg.database, &cfg.covers, &cfg.activation} {
+		if strings.HasPrefix(*path, "~/") {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return config{}, err
+			}
+			*path = filepath.Join(home, (*path)[2:])
+		}
+	}
+	return cfg, nil
 }
 
 func main() {
@@ -71,12 +76,12 @@ func run(ctx context.Context, addr string) error {
 	if err != nil {
 		return err
 	}
-	for _, dir := range []string{cfg.library, cfg.inbox} {
+	for _, dir := range []string{cfg.inbox, cfg.library} {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return err
 		}
 	}
-	db, err := library.Open(cfg.library)
+	db, err := library.Open(cfg.database, cfg.covers)
 	if err != nil {
 		return err
 	}

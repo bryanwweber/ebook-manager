@@ -14,7 +14,7 @@ func TestSchemaAndTransactions(t *testing.T) {
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	db, err := Open(dir)
+	db, err := Open(filepath.Join(dir, "library.db"), filepath.Join(dir, "covers"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestSchemaAndTransactions(t *testing.T) {
 	if _, err := db.Exec("PRAGMA user_version=99"); err != nil {
 		t.Fatal(err)
 	}
-	if next, err := Open(dir); err == nil {
+	if next, err := Open(filepath.Join(dir, "library.db"), filepath.Join(dir, "covers")); err == nil {
 		next.Close()
 		t.Fatal("unrecognized database accepted")
 	} else if !strings.Contains(err.Error(), "version 99") {
@@ -46,7 +46,7 @@ func TestSchemaAndTransactions(t *testing.T) {
 
 func TestRollbackCoverAndMetadata(t *testing.T) {
 	dir := t.TempDir()
-	db, err := Open(dir)
+	db, err := Open(filepath.Join(dir, "library.db"), filepath.Join(dir, "covers"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,5 +67,51 @@ func TestRollbackCoverAndMetadata(t *testing.T) {
 	}
 	if files, err := os.ReadDir(filepath.Join(dir, "covers")); err != nil || len(files) != 0 {
 		t.Fatal("orphaned cover", files, err)
+	}
+}
+
+func TestStartWithoutImport(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data", "library")
+	for attempt := range 2 {
+		db, err := Open(filepath.Join(dir, "library.db"), filepath.Join(dir, "covers"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var version int
+		if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
+			t.Fatalf("startup %d: version %d, error %v", attempt, version, err)
+		}
+		books, err := db.Books(t.Context())
+		if err != nil || len(books) != 0 {
+			t.Fatalf("startup %d: expected an empty catalog, got %v, %v", attempt, books, err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if info, err := os.Stat(filepath.Join(dir, "library.db")); err != nil || info.Size() == 0 {
+			t.Fatalf("startup %d: missing or empty database: %v", attempt, err)
+		}
+	}
+}
+
+func TestUnwritableVolume(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0700)
+	if probe, err := os.CreateTemp(dir, "probe"); err == nil {
+		probe.Close()
+		t.Skip("process can write despite directory permissions")
+	}
+	db, err := Open(filepath.Join(dir, "library.db"), filepath.Join(dir, "covers"))
+	if err == nil {
+		db.Close()
+		t.Fatal("opened database in unwritable directory")
+	}
+	for _, want := range []string{filepath.Join(dir, "library.db"), "read-write", "UID", "GID"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("missing %q in startup error: %v", want, err)
+		}
 	}
 }

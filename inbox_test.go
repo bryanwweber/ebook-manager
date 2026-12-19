@@ -22,7 +22,7 @@ import (
 
 func newInbox(t *testing.T) (*inbox, *[]string) {
 	t.Helper()
-	cfg := config{t.TempDir(), t.TempDir(), t.TempDir(), time.Millisecond}
+	cfg := config{inbox: t.TempDir(), library: t.TempDir(), activation: t.TempDir(), interval: time.Millisecond}
 	for _, name := range []string{"activation.xml", "device.xml", "devicesalt"} {
 		write(t, filepath.Join(cfg.activation, name), "")
 	}

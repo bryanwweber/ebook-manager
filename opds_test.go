@@ -24,7 +24,7 @@ func write(t *testing.T, name, data string) {
 
 func openDB(t *testing.T, dir string) *library.DB {
 	t.Helper()
-	db, err := library.Open(dir)
+	db, err := library.Open(filepath.Join(dir, "library.db"), filepath.Join(dir, "covers"))
 	if err != nil {
 		t.Fatal(err)
 	}
