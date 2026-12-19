@@ -15,11 +15,31 @@ Loose files in the library are ignored. Populate a new volume with the
 [one-time Calibre import](#import-a-calibre-library) before starting the
 service, or start empty and use the ACSM inbox.
 
+The [Dockerfile](Dockerfile) sets `EBOOK_LIBRARY=/data/library`.
+
+Build the image from the repository root and check that the operator has
+already provisioned the volume on the Docker host. UID 10001 needs write
+access to the library.
+
 ```sh
 docker build --pull -t ebook-manager .
-docker volume create ebook-library
+docker volume inspect ebook-library
+```
+
+To serve an existing catalog without an ACSM inbox, run the following.
+
+```sh
 docker run --rm -p 127.0.0.1:8080:8080 \
   -v ebook-library:/data/library ebook-manager
+```
+
+For automatic imports, use the [ACSM command](#import-acsm-tickets) instead.
+Run one instance at a time. Check the feed and inspect the volume from another terminal.
+After startup, the volume should contain `library.db`.
+
+```sh
+curl -fsS http://127.0.0.1:8080/opds
+docker run --rm -v ebook-library:/data/library:ro alpine ls -la /data/library
 ```
 
 There is no built-in authentication. Use a trusted network or an
@@ -57,9 +77,9 @@ languages, identifiers, ratings and available page counts. It omits tags,
 custom fields, annotations and reading state. Keep the original library
 until you have verified the migration.
 
-### Load a named volume
+### Load the external volume
 
-Use a **new, empty volume** with the service stopped. The following commands
+Use a **pre-provisioned, empty volume** with the service stopped. The following commands
 run against the current Docker host. To target a remote Docker host over
 SSH, set `DOCKER_HOST=ssh://user@server` in the environment first. The tar
 stream passes through the Docker client, so the export stays on your local
@@ -67,12 +87,12 @@ machine. The helper containers are removed when they exit.
 
 ```bash
 set -o pipefail
-docker volume create ebook-library
-docker run --rm -v ebook-library:/library alpine sh -ec '
-  test -z "$(ls -A /library)"
-  chown 10001:10001 /library
+docker volume inspect ebook-library &&
+docker run --rm -v ebook-library:/data/library alpine sh -ec '
+  test -z "$(ls -A /data/library)"
+  chown 10001:10001 /data/library
 ' && tar -C ./export -cf - . | docker run --rm -i --user 10001:10001 \
-  -v ebook-library:/library alpine tar -xf - -C /library
+  -v ebook-library:/data/library alpine tar -xf - -C /data/library
 ```
 
 Check that the copy succeeded before starting the service with the same
@@ -86,15 +106,17 @@ The Go service uses an existing device activation. Keep `activation.xml`,
 `device.xml` and `devicesalt` together in a private directory outside the
 checkout. For a new activation, use the
 [ACSM Input standalone registration tool](https://github.com/Leseratte10/acsm-calibre-plugin/tree/v0.1.1#standalone-version)
-separately, starting in an empty private directory. Registration is no
-longer part of the container.
+separately, starting in an empty private directory. Set `activation` to the absolute path of this
+directory on the Docker host. Check [activation permissions](#troubleshooting-docker-activation-permissions)
+before starting the container.
 
 ```sh
 activation="$HOME/.config/ebook-manager/activation"
+mkdir -p ./data/inbox
 docker run --rm -p 127.0.0.1:8080:8080 \
   -v "$PWD/data/inbox:/data/inbox:ro" \
   -v ebook-library:/data/library \
-  -v "$activation:/run/ebook-manager/activation" \
+  --mount "type=bind,src=$activation,dst=/run/ebook-manager/activation" \
   ebook-manager
 ```
 
@@ -227,3 +249,22 @@ See [NOTICE](NOTICE) for attribution and modification details.
 Each image includes the license, notices and a source archive with the
 Go modules used to build the executable. To copy them from a container
 named `books`, run `docker cp books:/usr/share/doc/ebook-manager ./ebook-manager-docs`.
+
+## Troubleshooting Docker activation permissions
+
+If the container logs `fulfillment failed` for every ticket, check the
+activation files on the host. Files with mode `0600` are readable only by
+their owner. The container runs as UID `10001` and needs to read all three
+files and write to the directory to cache authorizations and certificates.
+
+On Linux, set `activation` to the host directory you mount at
+`/run/ebook-manager/activation`. Use `setfacl` to grant UID `10001` access
+while preserving file ownership. Adjust the example path to match your mount.
+
+```sh
+activation="$HOME/.config/ebook-manager/activation"
+setfacl -m u:10001:rwx "$activation"
+setfacl -m u:10001:r "$activation/activation.xml" "$activation/device.xml" "$activation/devicesalt"
+```
+
+Restart the container to retry the tickets already in the inbox.
