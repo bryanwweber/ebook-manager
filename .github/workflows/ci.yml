@@ -84,13 +84,14 @@ jobs:
           cmp LICENSE "$RUNNER_TEMP/ebook-docs/LICENSE"
           cmp NOTICE "$RUNNER_TEMP/ebook-docs/NOTICE"
           tar -xOf "$RUNNER_TEMP/ebook-docs/source.tar.gz" internal/adept/fulfill.go | cmp - internal/adept/fulfill.go
-          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/opds > feed.xml
+          base_url=http://127.0.0.1:8080
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 "$base_url/opds" > feed.xml
           grep -q 'http://www.w3.org/2005/Atom' feed.xml
           grep -q 'The Title' feed.xml
-          grep -oE 'http://127[.]0[.]0[.]1:8080/books/[a-f0-9-]+' feed.xml > urls
-          test "$(wc -l < urls)" -eq 2
-          test "$(curl -fsS "$(head -1 urls)")" = "sample book"
-          test "$(curl -fsS "$(tail -1 urls)")" = "pdf"
+          grep -oP 'href="\K/books/[a-f0-9-]+(?=")' feed.xml > paths
+          test "$(wc -l < paths)" -eq 2
+          test "$(curl -fsS "$base_url$(head -1 paths)")" = "sample book"
+          test "$(curl -fsS "$base_url$(tail -1 paths)")" = "pdf"
       - name: Sign in to GHCR
         if: needs.checks.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
