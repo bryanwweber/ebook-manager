@@ -44,6 +44,44 @@ func TestSchemaAndTransactions(t *testing.T) {
 	}
 }
 
+func TestADEPTCacheScope(t *testing.T) {
+	dir := t.TempDir()
+	db, err := Open(filepath.Join(dir, "library.db"), filepath.Join(dir, "covers"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := t.Context()
+	cache := db.ADEPTCache("user", "device")
+	for range 2 {
+		if err := cache.RememberOperator(ctx, "operator"); err != nil {
+			t.Fatal(err)
+		}
+		if err := cache.RememberCertificate(ctx, "license", "cert"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		cache             ADEPTCache
+		operator, license string
+		authorized        bool
+		cert              string
+	}{
+		{cache, "operator", "license", true, "cert"},
+		{cache, "other", "license", false, "cert"},
+		{cache, "operator", "other", true, ""},
+		{db.ADEPTCache("other", "device"), "operator", "license", false, ""},
+		{db.ADEPTCache("user", "other"), "operator", "license", false, ""},
+	} {
+		if ok, err := tc.cache.Authorized(ctx, tc.operator); err != nil || ok != tc.authorized {
+			t.Errorf("%+v: authorized=%v, error=%v", tc, ok, err)
+		}
+		if cert, err := tc.cache.Certificate(ctx, tc.license); err != nil || cert != tc.cert {
+			t.Errorf("%+v: certificate=%q, error=%v", tc, cert, err)
+		}
+	}
+}
+
 func TestRollbackCoverAndMetadata(t *testing.T) {
 	dir := t.TempDir()
 	db, err := Open(filepath.Join(dir, "library.db"), filepath.Join(dir, "covers"))

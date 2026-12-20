@@ -170,25 +170,18 @@ func TestProcessedFulfillment(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			dir := createActivation(t, keys, server.URL)
-			if name != "missing-key" {
-				a, err := loadActivation(dir)
-				if err != nil {
-					t.Fatal(err)
-				}
-				key := document("privateLicenseKey")
-				raw := der
-				if name == "wrong-key" {
-					raw = x509.MarshalPKCS1PrivateKey(keys.adobe)
-				}
-				key.SetText(base64.StdEncoding.EncodeToString(raw))
-				if err := a.remember("credentials", key); err != nil {
-					t.Fatal(err)
-				}
+			var opts activationOptions
+			switch name {
+			case "missing-key":
+			case "wrong-key":
+				opts.privateKey = x509.MarshalPKCS1PrivateKey(keys.adobe)
+			default:
+				opts.privateKey = der
 			}
+			dir := createActivation(t, keys, server.URL, opts)
 			work := t.TempDir()
 			ticket := []byte(`<fulfillmentToken xmlns="` + ns + `"><operatorURL>` + server.URL + `</operatorURL></fulfillmentToken>`)
-			err = Fulfill(t.Context(), dir, ticket, work)
+			err = Fulfill(t.Context(), openLibrary(t, t.TempDir()), dir, ticket, work)
 			if name == "missing-key" || name == "wrong-key" {
 				if !errors.Is(err, ErrProcessing) {
 					t.Fatal(err)

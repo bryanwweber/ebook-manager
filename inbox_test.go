@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/bryanwweber/ebook-manager/internal/adept"
+	"github.com/bryanwweber/ebook-manager/internal/library"
 )
 
 func newInbox(t *testing.T) (*inbox, *[]string) {
@@ -27,7 +28,7 @@ func newInbox(t *testing.T) (*inbox, *[]string) {
 		write(t, filepath.Join(cfg.activation, name), "")
 	}
 	var calls []string
-	i := &inbox{cfg: cfg, db: openDB(t, cfg.library), fulfill: func(ctx context.Context, activation string, data []byte, work string) error {
+	i := &inbox{cfg: cfg, db: openDB(t, cfg.library), fulfill: func(ctx context.Context, db *library.DB, activation string, data []byte, work string) error {
 		calls = append(calls, string(data))
 		if string(data) == "reject" {
 			return errors.New("private license")
@@ -115,7 +116,7 @@ func TestFailedTickets(t *testing.T) {
 func TestInvalidOutput(t *testing.T) {
 	i, _ := newInbox(t)
 	for _, name := range []string{"empty.pdf", "other.txt", "link.pdf", "multiple.epub"} {
-		i.fulfill = func(_ context.Context, _ string, _ []byte, dir string) error {
+		i.fulfill = func(_ context.Context, _ *library.DB, _ string, _ []byte, dir string) error {
 			path := filepath.Join(dir, name)
 			switch name {
 			case "empty.pdf":
@@ -160,7 +161,7 @@ func TestShutdownCancelsImport(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	started := make(chan struct{})
-	i.fulfill = func(ctx context.Context, _ string, _ []byte, _ string) error {
+	i.fulfill = func(ctx context.Context, _ *library.DB, _ string, _ []byte, _ string) error {
 		close(started)
 		<-ctx.Done()
 		return ctx.Err()
@@ -185,7 +186,7 @@ func TestShutdownCancelsImport(t *testing.T) {
 
 func TestProcessingFailureDoesNotPublish(t *testing.T) {
 	i, _ := newInbox(t)
-	i.fulfill = func(_ context.Context, _ string, _ []byte, work string) error {
+	i.fulfill = func(_ context.Context, _ *library.DB, _ string, _ []byte, work string) error {
 		write(t, filepath.Join(work, "licensed.epub"), "encrypted")
 		write(t, filepath.Join(work, ".processed-partial"), "partial")
 		return fmt.Errorf("%w: private license", adept.ErrProcessing)

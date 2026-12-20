@@ -9,17 +9,18 @@ import (
 	"strings"
 
 	"github.com/beevik/etree"
+	"github.com/bryanwweber/ebook-manager/internal/library"
 	"software.sslmate.com/src/go-pkcs12"
 )
 
 type activation struct {
-	path                                    string
+	cache                                   library.ADEPTCache
 	xml, device                             *etree.Element
 	user, deviceID, fingerprint, deviceType string
 	password                                string
 }
 
-func loadActivation(dir string) (*activation, error) {
+func loadActivation(db *library.DB, dir string) (*activation, error) {
 	read := func(name string) (*etree.Element, error) {
 		raw, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
@@ -41,7 +42,7 @@ func loadActivation(dir string) (*activation, error) {
 	}
 	token := child(account, "activationToken")
 	a := &activation{
-		path: filepath.Join(dir, "activation.xml"), xml: account, device: device,
+		xml: account, device: device,
 		user: value(account, "credentials", "user"), deviceID: value(token, "device"),
 		fingerprint: value(token, "fingerprint"), deviceType: value(token, "deviceType"),
 		password: base64.StdEncoding.EncodeToString(salt),
@@ -52,6 +53,7 @@ func loadActivation(dir string) (*activation, error) {
 	if a.user == "" || a.deviceID == "" || a.deviceType == "" || a.fingerprint == "" {
 		return nil, errors.New("incomplete activation")
 	}
+	a.cache = db.ADEPTCache(a.user, a.deviceID)
 	return a, nil
 }
 
@@ -90,49 +92,6 @@ func (a *activation) identity(byteBooks bool) (*identity, error) {
 	}
 	id.cert = base64.StdEncoding.EncodeToString(cert.Raw)
 	return id, nil
-}
-
-// Add to the existing activation only after the distributor accepts a request.
-// The temporary file is private and is replaced atomically on the same mount.
-func (a *activation) remember(list string, item *etree.Element) error {
-	parent := child(a.xml, list)
-	if parent == nil {
-		parent = document(list)
-		a.xml.AddChild(parent)
-		if list == "operatorURLList" {
-			add(parent, "user", a.user)
-		}
-	}
-	parent.AddChild(item)
-	data, err := encode(a.xml)
-	if err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(a.path), ".activation-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(data)
-	closeErr := tmp.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(tmp.Name(), a.path)
-}
-
-func (a *activation) authorized(endpoint string) bool {
-	if list := child(a.xml, "operatorURLList"); list != nil {
-		for e := range list.SelectElementsSeq("operatorURL") {
-			if strings.TrimSpace(e.Text()) == endpoint {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func (a *activation) request(ticket *etree.Element) *etree.Element {

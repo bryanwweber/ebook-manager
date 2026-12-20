@@ -136,21 +136,14 @@ func TestPluginParity(t *testing.T) {
 				serveSample(t, w, r, tc.name == "pdf")
 			}))
 			defer server.Close()
-			dir := createActivation(t, keys, server.URL)
+			// Seed the same authorization in the plugin's XML and our SQLite cache.
+			dir := createActivation(t, keys, server.URL, activationOptions{cachedOperator: tc.cached})
+			goDir := createActivation(t, keys, server.URL, activationOptions{})
+			db := openLibrary(t, t.TempDir())
 			if tc.cached {
-				a, err := loadActivation(dir)
-				if err != nil {
+				if err := db.ADEPTCache("user", "device").RememberOperator(t.Context(), server.URL+"/Fulfill"); err != nil {
 					t.Fatal(err)
 				}
-				entry := document("operatorURL")
-				entry.SetText(server.URL + "/Fulfill")
-				if err := a.remember("operatorURLList", entry); err != nil {
-					t.Fatal(err)
-				}
-			}
-			copyDir := t.TempDir()
-			if err := os.CopyFS(copyDir, os.DirFS(dir)); err != nil {
-				t.Fatal(err)
 			}
 			ticket := `<!DOCTYPE fulfillmentToken><fulfillmentToken xmlns="` + ns + `" auth="user"><operatorURL>` + server.URL + `</operatorURL><transaction>test</transaction></fulfillmentToken>`
 			if tc.name == "entity" {
@@ -163,7 +156,7 @@ func TestPluginParity(t *testing.T) {
 			expected := trace
 			trace = nil
 			mu.Unlock()
-			_, err := downloadLicensedBook(t.Context(), copyDir, []byte(ticket), goWork)
+			_, err := downloadLicensedBook(t.Context(), db, goDir, []byte(ticket), goWork)
 			mu.Lock()
 			defer mu.Unlock()
 			if want != tc.wantSuccess || (err == nil) != want || !slices.Equal(expected, trace) {

@@ -68,6 +68,21 @@ CREATE TABLE files (
     UNIQUE (book_id, format)
 );
 
+CREATE TABLE adept_operators (
+    user_id TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    operator_url TEXT NOT NULL,
+    PRIMARY KEY (user_id, device_id, operator_url)
+) WITHOUT ROWID;
+
+CREATE TABLE adept_certificates (
+    user_id TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    license_url TEXT NOT NULL,
+    certificate TEXT NOT NULL CHECK (length(certificate) > 0),
+    PRIMARY KEY (user_id, device_id, license_url)
+) WITHOUT ROWID;
+
 CREATE INDEX books_title_sort ON books(title_sort);
 CREATE INDEX books_date_added ON books(date_added DESC);
 CREATE INDEX authors_sort ON authors(sort_name);

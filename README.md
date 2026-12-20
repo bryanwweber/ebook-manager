@@ -143,13 +143,16 @@ mkdir -p ./data/inbox
 docker run --rm -p 127.0.0.1:8080:8080 \
   -v "$PWD/data/inbox:/data/inbox:ro" \
   -v ebook-library:/data/library \
-  --mount "type=bind,src=$activation,dst=/run/ebook-manager/activation" \
+  --mount "type=bind,src=$activation,dst=/run/ebook-manager/activation,readonly" \
   ebook-manager
 ```
 
 Run one instance per inbox and activation. Ensure UID 10001 can read the
-inbox and access the activation directory. The activation mount must be
-writable so the service can cache distributor authorizations and certificates.
+inbox and the three activation files. Mount the activation directory read-only.
+The service caches distributor authorizations and license service certificates
+in the library database for each user and device. It ignores any existing
+cache entries in `activation.xml` and leaves the file unchanged.
+
 Only allow trusted sources to write tickets, which specify where to send
 fulfillment requests. HTTPS endpoints must have valid TLS certificates.
 
@@ -310,8 +313,8 @@ named `books`, run `docker cp books:/usr/share/doc/ebook-manager ./ebook-manager
 
 If the container logs `fulfillment failed` for every ticket, check the
 activation files on the host. Files with mode `0600` are readable only by
-their owner. The container runs as UID `10001` and needs to read all three
-files and write to the directory to cache authorizations and certificates.
+their owner. The container runs as UID `10001` and needs permission to
+traverse the directory and read all three files.
 
 On Linux, set `activation` to the host directory you mount at
 `/run/ebook-manager/activation`. Use `setfacl` to grant UID `10001` access
@@ -319,7 +322,7 @@ while preserving file ownership. Adjust the example path to match your mount.
 
 ```sh
 activation="$HOME/.config/ebook-manager/activation"
-setfacl -m u:10001:rwx "$activation"
+setfacl -m u:10001:rx "$activation"
 setfacl -m u:10001:r "$activation/activation.xml" "$activation/device.xml" "$activation/devicesalt"
 ```
 

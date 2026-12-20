@@ -13,12 +13,13 @@ import (
 	"time"
 
 	"github.com/beevik/etree"
+	"github.com/bryanwweber/ebook-manager/internal/library"
 )
 
 // Fulfill processes one ticket in the inbox worker's private staging directory.
 // Only the completed book is eligible for publication.
-func Fulfill(ctx context.Context, dir string, data []byte, work string) error {
-	book, err := downloadLicensedBook(ctx, dir, data, work)
+func Fulfill(ctx context.Context, db *library.DB, dir string, data []byte, work string) error {
+	book, err := downloadLicensedBook(ctx, db, dir, data, work)
 	if err != nil {
 		return err
 	}
@@ -38,7 +39,7 @@ type licensedBook struct {
 }
 
 // downloadLicensedBook performs the same licensed download as ACSM Input.
-func downloadLicensedBook(ctx context.Context, dir string, data []byte, work string) (*licensedBook, error) {
+func downloadLicensedBook(ctx context.Context, db *library.DB, dir string, data []byte, work string) (*licensedBook, error) {
 	ticket, err := parse(data)
 	if err != nil {
 		return nil, err
@@ -50,7 +51,7 @@ func downloadLicensedBook(ctx context.Context, dir string, data []byte, work str
 	if !strings.Contains(operator, "://") {
 		operator = "http://" + operator
 	}
-	a, err := loadActivation(dir)
+	a, err := loadActivation(db, dir)
 	if err != nil {
 		return nil, err
 	}
@@ -209,12 +210,7 @@ func (a *activation) initLicenseService(ctx context.Context, id *identity, opera
 	if reply.Tag != "success" {
 		return errors.New("license service initialization failed")
 	}
-	if a.authorized(operator + "/Fulfill") {
-		return nil
-	}
-	entry := document("operatorURL")
-	entry.SetText(operator + "/Fulfill")
-	return a.remember("operatorURLList", entry)
+	return a.cache.RememberOperator(ctx, operator+"/Fulfill")
 }
 
 // Only the operator's /Auth response can select a different identity during
@@ -242,7 +238,10 @@ func (a *activation) operatorIdentity(ctx context.Context, operator string, cach
 
 func (a *activation) redeem(ctx context.Context, operator string, ticket *etree.Element) (*etree.Element, *identity, error) {
 	endpoint := operator + "/Fulfill"
-	cached := a.authorized(endpoint)
+	cached, err := a.cache.Authorized(ctx, endpoint)
+	if err != nil {
+		return nil, nil, err
+	}
 	id, err := a.operatorIdentity(ctx, operator, cached)
 	if err != nil {
 		return nil, nil, err
@@ -269,23 +268,17 @@ func (a *activation) redeem(ctx context.Context, operator string, ticket *etree.
 }
 
 func (a *activation) certificate(ctx context.Context, id *identity, operator, licenseURL string) (string, error) {
-	if list := child(a.xml, "licenseServices"); list != nil {
-		for entry := range list.SelectElementsSeq("licenseServiceInfo") {
-			if value(entry, "licenseURL") == licenseURL && value(entry, "certificate") != "" {
-				return value(entry, "certificate"), nil
-			}
-		}
+	cert, err := a.cache.Certificate(ctx, licenseURL)
+	if err != nil || cert != "" {
+		return cert, err
 	}
 	reply, err := id.exchange(ctx, operator+"/LicenseServiceInfo?licenseURL="+url.QueryEscape(licenseURL), nil)
 	if err != nil {
 		return "", err
 	}
-	cert := value(reply, "certificate")
+	cert = value(reply, "certificate")
 	if reply.Tag != "licenseServiceInfo" || value(reply, "licenseURL") != licenseURL || cert == "" {
 		return "", errors.New("invalid license service certificate response")
 	}
-	entry := document("licenseServiceInfo")
-	add(entry, "licenseURL", licenseURL)
-	add(entry, "certificate", cert)
-	return cert, a.remember("licenseServices", entry)
+	return cert, a.cache.RememberCertificate(ctx, licenseURL, cert)
 }

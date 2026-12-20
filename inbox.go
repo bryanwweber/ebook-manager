@@ -31,7 +31,7 @@ type inbox struct {
 	db      *library.DB
 	cfg     config
 	seen    map[string]observation
-	fulfill func(ctx context.Context, activation string, ticket []byte, work string) error
+	fulfill func(ctx context.Context, db *library.DB, activation string, ticket []byte, work string) error
 }
 
 func (i *inbox) watch(ctx context.Context) {
@@ -138,7 +138,7 @@ func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) erro
 	defer os.RemoveAll(work)
 	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
 	defer cancel()
-	if err = i.fulfill(ctx, i.cfg.activation, data, work); err != nil {
+	if err = i.fulfill(ctx, i.db, i.cfg.activation, data, work); err != nil {
 		// Never log signed URLs, server responses or license data.
 		if ctx.Err() != nil {
 			return ctx.Err()

@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bryanwweber/ebook-manager/internal/library"
 	"software.sslmate.com/src/go-pkcs12"
 )
 
@@ -52,7 +53,22 @@ func generateIdentities(t *testing.T) testIdentities {
 	return testIdentities{generate(), generate()}
 }
 
-func createActivation(t *testing.T, keys testIdentities, server string) string {
+func openLibrary(t *testing.T, dir string) *library.DB {
+	t.Helper()
+	db, err := library.Open(filepath.Join(dir, "library.db"), filepath.Join(dir, "covers"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+type activationOptions struct {
+	privateKey     []byte
+	cachedOperator bool
+}
+
+func createActivation(t *testing.T, keys testIdentities, server string, opts activationOptions) string {
 	t.Helper()
 	dir := t.TempDir()
 	salt := []byte("0123456789abcdef")
@@ -74,7 +90,14 @@ func createActivation(t *testing.T, keys testIdentities, server string) string {
 	}
 	account := `<activationInfo xmlns="` + ns + `"><credentials><user>user</user>`
 	account += credentials(keys.byteBooks, "true") + credentials(keys.adobe, "false")
-	account += `</credentials><activationToken><device>device</device><activationURL>` + server + `</activationURL></activationToken></activationInfo>`
+	if opts.privateKey != nil {
+		account += `<privateLicenseKey>` + base64.StdEncoding.EncodeToString(opts.privateKey) + `</privateLicenseKey>`
+	}
+	account += `</credentials><activationToken><device>device</device><activationURL>` + server + `</activationURL></activationToken>`
+	if opts.cachedOperator {
+		account += `<operatorURLList><user>user</user><operatorURL>` + server + `/Fulfill</operatorURL></operatorURLList>`
+	}
+	account += `</activationInfo>`
 	device := `<deviceInfo xmlns="` + ns + `"><fingerprint>abc</fingerprint><deviceType>standalone</deviceType><version name="hobbes" value="1"/><version name="clientOS" value="Linux"/><version name="clientLocale" value="en"/></deviceInfo>`
 	for name, data := range map[string]string{"activation.xml": account, "devicesalt": string(salt), "device.xml": device} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
@@ -86,12 +109,14 @@ func createActivation(t *testing.T, keys testIdentities, server string) string {
 
 func TestFulfill(t *testing.T) {
 	keys := generateIdentities(t)
-	var auth, licenses, books atomic.Int32
+	var auth, initService, licenses, books atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestSummary(t, r, keys)
 		switch r.URL.Path {
 		case "/Auth":
 			auth.Add(1)
+		case "/InitLicenseService":
+			initService.Add(1)
 		case "/Fulfill":
 			if books.Load() > 0 && r.URL.Query().Get("ofByteBooks") == "1" {
 				io.WriteString(w, `<error xmlns="`+ns+`" data="E_ADEPT_INVALID_CERTIFICATE"/>`)
@@ -107,11 +132,28 @@ func TestFulfill(t *testing.T) {
 		serveSample(t, w, r, false)
 	}))
 	defer server.Close()
-	dir := createActivation(t, keys, server.URL)
+	dir := createActivation(t, keys, server.URL, activationOptions{})
+	path := filepath.Join(dir, "activation.xml")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0400); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0700)
+	catalog := t.TempDir()
 	for range 2 {
+		db := openLibrary(t, catalog)
 		work := t.TempDir()
 		ticket := []byte(`<fulfillmentToken xmlns="` + ns + `"><operatorURL>` + server.URL + `</operatorURL></fulfillmentToken>` + "\r\n")
-		if _, err := downloadLicensedBook(t.Context(), dir, ticket, work); err != nil {
+		if _, err := downloadLicensedBook(t.Context(), db, dir, ticket, work); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
 			t.Fatal(err)
 		}
 		book, err := zip.OpenReader(filepath.Join(work, "_Title_.epub"))
@@ -144,7 +186,10 @@ func TestFulfill(t *testing.T) {
 			}
 		}
 	}
-	if auth.Load() != 1 || licenses.Load() != 1 || books.Load() != 2 {
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("activation.xml changed or unreadable: %v", err)
+	}
+	if auth.Load() != 1 || initService.Load() != 1 || licenses.Load() != 1 || books.Load() != 2 {
 		t.Fatal("activation cache not reused")
 	}
 }
