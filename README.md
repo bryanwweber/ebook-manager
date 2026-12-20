@@ -130,8 +130,13 @@ the catalog, files, covers and receipts together.
 ## Import ACSM tickets
 
 The Go service uses an existing device activation. Keep `activation.xml`,
-`device.xml` and `devicesalt` together in a private directory outside the
-checkout. For a new activation, use the
+`device.xml` and either binary `devicesalt` or Base64 text `devicesalt.b64`
+together in a private directory outside the checkout. For text-only secrets,
+mount the single-line Base64 value as `devicesalt.b64`. The service uses it
+directly, ignoring trailing line endings. If both files exist, `devicesalt.b64`
+takes precedence.
+
+For a new activation, use the
 [ACSM Input standalone registration tool](https://github.com/Leseratte10/acsm-calibre-plugin/tree/v0.1.1#standalone-version)
 separately, starting in an empty private directory. Set `activation` to the absolute path of this
 directory on the Docker host. Check [activation permissions](#troubleshooting-docker-activation-permissions)
@@ -318,7 +323,8 @@ traverse the directory and read all three files.
 
 On Linux, set `activation` to the host directory you mount at
 `/run/ebook-manager/activation`. Use `setfacl` to grant UID `10001` access
-while preserving file ownership. Adjust the example path to match your mount.
+while preserving file ownership. Adjust the example path to match your mount
+and use `devicesalt.b64` in the last command if you store the salt as text.
 
 ```sh
 activation="$HOME/.config/ebook-manager/activation"

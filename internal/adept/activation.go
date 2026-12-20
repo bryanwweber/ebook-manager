@@ -20,6 +20,15 @@ type activation struct {
 	password                                string
 }
 
+// DeviceSaltPath prefers a pre-encoded password when both files exist.
+func DeviceSaltPath(dir string) string {
+	path := filepath.Join(dir, "devicesalt.b64")
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return filepath.Join(dir, "devicesalt")
+	}
+	return path
+}
+
 func loadActivation(db *library.DB, dir string) (*activation, error) {
 	read := func(name string) (*etree.Element, error) {
 		raw, err := os.ReadFile(filepath.Join(dir, name))
@@ -36,16 +45,23 @@ func loadActivation(db *library.DB, dir string) (*activation, error) {
 	if err != nil {
 		return nil, err
 	}
-	salt, err := os.ReadFile(filepath.Join(dir, "devicesalt"))
+	saltPath := DeviceSaltPath(dir)
+	salt, err := os.ReadFile(saltPath)
 	if err != nil {
 		return nil, err
+	}
+	var password string
+	if filepath.Ext(saltPath) == ".b64" {
+		password = strings.TrimRight(string(salt), "\r\n")
+	} else {
+		password = base64.StdEncoding.EncodeToString(salt)
 	}
 	token := child(account, "activationToken")
 	a := &activation{
 		xml: account, device: device,
 		user: value(account, "credentials", "user"), deviceID: value(token, "device"),
 		fingerprint: value(token, "fingerprint"), deviceType: value(token, "deviceType"),
-		password: base64.StdEncoding.EncodeToString(salt),
+		password: password,
 	}
 	if a.fingerprint == "" || a.deviceType == "" {
 		a.fingerprint, a.deviceType = value(device, "fingerprint"), value(device, "deviceType")

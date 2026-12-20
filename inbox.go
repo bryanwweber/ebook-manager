@@ -126,8 +126,12 @@ func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) erro
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	for _, name := range []string{"activation.xml", "device.xml", "devicesalt"} {
-		if info, err := os.Stat(filepath.Join(i.cfg.activation, name)); err != nil || !info.Mode().IsRegular() {
+	for _, path := range []string{
+		filepath.Join(i.cfg.activation, "activation.xml"),
+		filepath.Join(i.cfg.activation, "device.xml"),
+		adept.DeviceSaltPath(i.cfg.activation),
+	} {
+		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
 			return errors.New("activation is incomplete, check EBOOK_ACTIVATION")
 		}
 	}

@@ -111,6 +111,10 @@ func TestFailedTickets(t *testing.T) {
 	if err = i.importBook(t.Context(), "new.acsm", []byte("new")); err == nil || len(*calls) != 3 {
 		t.Fatal("missing activation")
 	}
+	write(t, filepath.Join(i.cfg.activation, "devicesalt.b64"), "YWJj")
+	if err = i.importBook(t.Context(), "new.acsm", []byte("new")); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestInvalidOutput(t *testing.T) {

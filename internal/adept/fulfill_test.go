@@ -107,6 +107,24 @@ func createActivation(t *testing.T, keys testIdentities, server string, opts act
 	return dir
 }
 
+func TestPreEncodedDeviceSalt(t *testing.T) {
+	dir := createActivation(t, generateIdentities(t), "", activationOptions{})
+	password := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef"))
+	if err := os.WriteFile(filepath.Join(dir, "devicesalt.b64"), []byte(password+"\r\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "devicesalt"), []byte("stale"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := loadActivation(openLibrary(t, t.TempDir()), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.password != password {
+		t.Fatal("expected the password from devicesalt.b64")
+	}
+}
+
 func TestFulfill(t *testing.T) {
 	keys := generateIdentities(t)
 	var auth, initService, licenses, books atomic.Int32
