@@ -32,8 +32,7 @@ func (db *DB) AddFulfillment(ctx context.Context, m metadata.Metadata, f File, d
 			return err
 		}
 		defer root.Close()
-		// Keep the same portable catalog path as a Calibre export. Only the
-		// physical directory changes when the cover store is mounted separately.
+		// A separate cover mount leaves the catalog path unchanged.
 		name := id + m.CoverExt
 		cover = "covers/" + name
 		defer func() {
@@ -99,7 +98,7 @@ func (db *DB) AddFulfillment(ctx context.Context, m metadata.Metadata, f File, d
 	return nil
 }
 
-// Reuse existing Calibre names without replacing their curated sort values.
+// Reuse existing names without replacing their curated sort values.
 // Table is always one of the two literal names above.
 func namedID(ctx context.Context, tx *sql.Tx, table string, name metadata.SortableName) (int64, error) {
 	var id int64

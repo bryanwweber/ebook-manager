@@ -11,9 +11,7 @@ and the [license notices and matching source](#license).
 SQLite is the catalog. The service creates `library.db` on first startup and
 queries it for OPDS listings and downloads. Each book has a stable ID and one
 acquisition link per available format. Downloads support HTTP range requests.
-Loose files in the library are ignored. Populate a new volume with the
-[one-time Calibre import](#import-a-calibre-library) before starting the
-service, or start empty and use the ACSM inbox.
+Loose files in the library are ignored. Use the ACSM inbox to add books.
 
 The [Dockerfile](Dockerfile) sets `EBOOK_LIBRARY=/data/library`.
 
@@ -42,8 +40,7 @@ curl -fsS http://127.0.0.1:8080/opds
 docker run --rm -v ebook-library:/data/library:ro alpine ls -la /data/library
 ```
 
-An empty library serves an empty feed at `/opds`. No Calibre files or
-pre-created database are required. Mount the **directory** containing
+An empty library serves an empty feed at `/opds`. Mount the **directory** containing
 the database read-write. SQLite creates the database and temporary
 journal files there. See [Configuration](#configuration) for separate mounts.
 
@@ -70,62 +67,11 @@ There is no built-in authentication. Use a trusted network or an
 authenticated reverse proxy for remote readers. The feed uses root-relative links
 (`/opds` and `/books/…`), so serve both paths on the same host.
 
-The service and Calibre importer assign a [catalog UUID](internal/library/schema.sql)
+The service assigns a [catalog UUID](internal/library/schema.sql)
 when creating a library. It stays with the database across restarts and domain changes.
 
-## Import a Calibre library
-
-Run this once on the machine with the complete Calibre library, using this
-checkout and Python 3.11 or newer. It uses only the standard library. In
-Calibre, convert any books that have neither EPUB nor PDF. Close Calibre
-and use the folder containing the updated `metadata.db`, covers and book
-subdirectories. A database alone cannot supply the files.
-
-Choose a new destination outside the source library with enough space
-for the copies. Its parent directory must already exist.
-
-```sh
-source_dir="$HOME/Calibre Library"
-python3 scripts/import_calibre.py --source "$source_dir" --destination ./export --dry-run
-python3 scripts/import_calibre.py --source "$source_dir" --destination ./export
-```
-
-The dry run opens the source database read-only, checks for missing or empty
-files and validates the metadata against the [schema](internal/library/schema.sql)
-in memory. Fix any reported problems before proceeding. Other formats are
-skipped. The full run verifies copies with SHA-256, checks SQLite integrity
-and foreign keys, then publishes the completed directory. An existing
-destination is never reused.
-
-The export contains `library.db`, `books/<uuid>/book.epub` or `book.pdf`
-(or both), and available `covers/<uuid>.jpg` files. It retains Calibre UUIDs,
-sort fields, author order, series positions, descriptions, publishers, dates,
-languages, identifiers, ratings and available page counts. It omits tags,
-custom fields, annotations and reading state. Keep the original library
-until you have verified the migration.
-
-### Load the external volume
-
-Use a **pre-provisioned, empty volume** with the service stopped. The following commands
-run against the current Docker host. To target a remote Docker host over
-SSH, set `DOCKER_HOST=ssh://user@server` in the environment first. The tar
-stream passes through the Docker client, so the export stays on your local
-machine. The helper containers are removed when they exit.
-
-```bash
-set -o pipefail
-docker volume inspect ebook-library &&
-docker run --rm -v ebook-library:/data/library alpine sh -ec '
-  test -z "$(ls -A /data/library)"
-  chown 10001:10001 /data/library
-' && tar -C ./export -cf - . | docker run --rm -i --user 10001:10001 \
-  -v ebook-library:/data/library alpine tar -xf - -C /data/library
-```
-
-Check that the copy succeeded before starting the service with the same
-volume mounted at `/data/library`. If a transfer fails, use a fresh volume
-for the retry. Back up the complete volume with the service stopped to keep
-the catalog, files, covers and receipts together.
+Back up the complete volume with the service stopped to keep the catalog,
+files, covers and receipts together.
 
 ## Import ACSM tickets
 
@@ -189,7 +135,7 @@ PDFs or other DRM systems.
 
 New ACSM imports read metadata locally from the finished EPUB or PDF. This
 step makes no network requests and leaves the book unchanged. Existing
-catalog entries and the one-time Calibre import keep their original metadata.
+catalog entries keep their original metadata.
 
 - EPUBs use the package document referenced by `META-INF/container.xml`.
   The importer reads titles, ordered authors, sort names, languages,
@@ -267,7 +213,6 @@ gofmt -l .
 go mod tidy -diff
 go vet ./...
 go test -race ./...
-python3 -m unittest discover -s scripts
 CGO_ENABLED=0 go build -trimpath -o ebook-manager .
 ```
 

@@ -1,4 +1,4 @@
-// Package library maintains the catalog shared with the offline importer.
+// Package library maintains the catalog.
 package library
 
 import (
