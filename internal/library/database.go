@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+	"uuid"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -20,6 +21,7 @@ import (
 var schema string
 
 type DB struct {
+	CatalogID string
 	*sql.DB
 	covers string
 }
@@ -38,7 +40,8 @@ func Open(database, covers string) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := initialize(db); err != nil {
+	library := &DB{DB: db, covers: covers}
+	if err := library.initialize(); err != nil {
 		db.Close()
 		var sqliteErr *sqlite.Error
 		if errors.As(err, &sqliteErr) {
@@ -50,10 +53,10 @@ func Open(database, covers string) (*DB, error) {
 		}
 		return nil, fmt.Errorf("open library %q: %w", path, err)
 	}
-	return &DB{DB: db, covers: covers}, nil
+	return library, nil
 }
 
-func initialize(db *sql.DB) error {
+func (db *DB) initialize() error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err
@@ -68,9 +71,15 @@ func initialize(db *sql.DB) error {
 		if _, err := tx.Exec(schema); err != nil {
 			return err
 		}
+		if _, err := tx.Exec("INSERT INTO catalog (id) VALUES (?)", uuid.New().String()); err != nil {
+			return err
+		}
 	case 1:
 	default:
 		return fmt.Errorf("unsupported library schema version %d", version)
+	}
+	if err := tx.QueryRow("SELECT id FROM catalog").Scan(&db.CatalogID); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

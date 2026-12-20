@@ -7,7 +7,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/bryanwweber/ebook-manager/internal/library"
 )
@@ -32,14 +34,14 @@ func openDB(t *testing.T, dir string) *library.DB {
 	return db
 }
 
-func handler(t *testing.T, dir string, proxies ...string) http.Handler {
+func handler(t *testing.T, dir string) http.Handler {
 	t.Helper()
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { root.Close() })
-	return routes(root, openDB(t, dir), proxies...)
+	return routes(root, openDB(t, dir))
 }
 
 func get(h http.Handler, url string) *httptest.ResponseRecorder {
@@ -59,7 +61,11 @@ func entries(t *testing.T, h http.Handler) []entry {
 	if err := xml.Unmarshal(w.Body.Bytes(), &f); err != nil {
 		t.Fatal(err)
 	}
-	if f.ID != url || f.Updated.IsZero() || f.Author != "Ebook Manager" || len(f.Links) != 2 || f.Links[0].Rel != "self" || f.Links[1].Rel != "start" {
+	id, ok := strings.CutPrefix(f.ID, "urn:uuid:")
+	if _, err := uuid.Parse(id); !ok || err != nil {
+		t.Fatalf("bad catalog ID %q", f.ID)
+	}
+	if f.Updated.IsZero() || f.Author != "Ebook Manager" || len(f.Links) != 2 || f.Links[0].Rel != "self" || f.Links[1].Rel != "start" || f.Links[0].Href != "/opds" || f.Links[1].Href != "/opds" {
 		t.Fatalf("bad feed %+v", f)
 	}
 	return f.Entries
@@ -110,7 +116,7 @@ func TestCatalog(t *testing.T) {
 	if len(items) != 2 || items[0].Title != "The Other" || items[1].Title != "Qué & <Why>" || items[1].Authors == nil || items[1].Authors.Name != "B & A" {
 		t.Fatal(items)
 	}
-	if items[1].ID != "urn:uuid:b1" || items[1].Links[0].Href != "https://books.example/books/"+id {
+	if items[1].ID != "urn:uuid:b1" || items[1].Links[0].Href != "/books/"+id {
 		t.Fatal(items[1])
 	}
 	for i, body := range []string{"pdf", "epub"} {
@@ -163,25 +169,5 @@ func TestConfig(t *testing.T) {
 	c, err := loadConfig()
 	if err != nil || c.activation != filepath.Join(os.Getenv("HOME"), "private") || c.interval.Milliseconds() != 20 {
 		t.Fatalf("%+v %v", c, err)
-	}
-}
-
-func TestForwardedCatalog(t *testing.T) {
-	h := handler(t, t.TempDir(), "192.0.2.1")
-	for _, tc := range []struct{ peer, proto, host, want string }{
-		{"192.0.2.1", "https", "books.example:8443", "https://books.example:8443/opds"},
-		{"192.0.2.2", "https", "spoof.example", "http://internal/opds"},
-		{"192.0.2.1", "ftp", "bad.example/path", "http://internal/opds"},
-	} {
-		r := httptest.NewRequest("GET", "http://internal/opds", nil)
-		r.RemoteAddr = tc.peer + ":1234"
-		r.Header.Set("X-Forwarded-Proto", tc.proto)
-		r.Header.Set("X-Forwarded-Host", tc.host)
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		var f feed
-		if err := xml.Unmarshal(w.Body.Bytes(), &f); err != nil || f.ID != tc.want {
-			t.Errorf("peer %s: got %q, want %q (error %v)", tc.peer, f.ID, tc.want, err)
-		}
 	}
 }

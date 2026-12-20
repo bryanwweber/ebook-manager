@@ -72,10 +72,17 @@ func TestRollbackCoverAndMetadata(t *testing.T) {
 
 func TestStartWithoutImport(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data", "library")
+	var catalogID string
 	for attempt := range 2 {
 		db, err := Open(filepath.Join(dir, "library.db"), filepath.Join(dir, "covers"))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if attempt == 0 {
+			catalogID = db.CatalogID
+		}
+		if catalogID == "" || db.CatalogID != catalogID {
+			t.Fatalf("catalog ID %q, want %q", db.CatalogID, catalogID)
 		}
 		var version int
 		if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {

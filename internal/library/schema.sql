@@ -1,4 +1,9 @@
 -- Shared by the service and the offline Calibre importer. Timestamps are UTC.
+CREATE TABLE catalog (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    id TEXT NOT NULL
+);
+
 CREATE TABLE books (
     id TEXT PRIMARY KEY NOT NULL,
     title TEXT NOT NULL,

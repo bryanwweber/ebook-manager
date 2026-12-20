@@ -186,12 +186,18 @@ def metadata(src, dst, covers):
     return ids
 
 
+def ensure_catalog_id(dst):
+    if dst.execute("SELECT id FROM catalog").fetchone() is None:
+        dst.execute("INSERT INTO catalog (id) VALUES (?)", (str(uuid.uuid4()),))
+
+
 def build(src, files, covers, output):
     database = output / "library.db" if output else ":memory:"
     with closing(sqlite3.connect(database)) as dst:
         dst.execute("PRAGMA foreign_keys=ON")
         dst.executescript(SCHEMA.read_text(encoding="utf-8"))
         with dst:
+            ensure_catalog_id(dst)
             ids = metadata(src, dst, covers)
             for book, formats in files.items():
                 uid = ids[book]

@@ -7,9 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"mime"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path"
 	"slices"
@@ -61,14 +59,14 @@ type author struct {
 	Name string `xml:"name"`
 }
 
-func catalog(ctx context.Context, db *library.DB, base string) ([]byte, error) {
+func catalog(ctx context.Context, db *library.DB) ([]byte, error) {
 	books, err := db.Books(ctx)
 	if err != nil {
 		return nil, err
 	}
-	f := feed{ID: base + "/opds", Title: "Ebook library", Author: "Ebook Manager", Updated: time.Unix(0, 0).UTC()}
+	f := feed{ID: "urn:uuid:" + db.CatalogID, Title: "Ebook library", Author: "Ebook Manager", Updated: time.Unix(0, 0).UTC()}
 	for _, rel := range []string{"self", "start"} {
-		f.Links = append(f.Links, link{Rel: rel, Href: f.ID, Type: feedType})
+		f.Links = append(f.Links, link{Rel: rel, Href: "/opds", Type: feedType})
 	}
 	fold := cases.Fold()
 	for _, b := range books {
@@ -82,7 +80,7 @@ func catalog(ctx context.Context, db *library.DB, base string) ([]byte, error) {
 		var formats []string
 		for _, file := range b.Files {
 			formats = append(formats, file.Format)
-			item.Links = append(item.Links, link{"http://opds-spec.org/acquisition", base + "/books/" + file.ID, mediaTypes["."+strings.ToLower(file.Format)], &file.Size})
+			item.Links = append(item.Links, link{"http://opds-spec.org/acquisition", "/books/" + file.ID, mediaTypes["."+strings.ToLower(file.Format)], &file.Size})
 		}
 		item.Content = content{"text", b.Title + " (" + strings.Join(formats, ", ") + ")"}
 		f.Entries = append(f.Entries, item)
@@ -92,25 +90,10 @@ func catalog(ctx context.Context, db *library.DB, base string) ([]byte, error) {
 	return append([]byte(xml.Header), body...), err
 }
 
-func routes(root *os.Root, db *library.DB, proxies ...string) http.Handler {
+func routes(root *os.Root, db *library.DB) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /opds", func(w http.ResponseWriter, r *http.Request) {
-		scheme := "http"
-		if r.TLS != nil {
-			scheme = "https"
-		}
-		host := r.Host
-		if peer, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && slices.Contains(proxies, peer) {
-			if proto := r.Header.Get("X-Forwarded-Proto"); proto == "https" || proto == "http" {
-				scheme = proto
-			}
-			if h := r.Header.Get("X-Forwarded-Host"); h != "" && !strings.Contains(h, ",") {
-				if u, err := url.Parse("//" + h); err == nil && u.Host == h && u.Hostname() != "" {
-					host = h
-				}
-			}
-		}
-		body, err := catalog(r.Context(), db, scheme+"://"+host)
+		body, err := catalog(r.Context(), db)
 		if err != nil {
 			http.Error(w, "Cannot read library", http.StatusInternalServerError)
 			return

@@ -2,6 +2,7 @@ import hashlib
 import sqlite3
 import tempfile
 import unittest
+import uuid
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
@@ -63,6 +64,10 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(original, (self.src / "metadata.db").read_bytes())
         with closing(sqlite3.connect(self.dest / "library.db")) as db:
             self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (1,))
+            [(catalog_id,)] = db.execute("SELECT id FROM catalog")
+            self.assertEqual(uuid.UUID(catalog_id).version, 4)
+            import_calibre.ensure_catalog_id(db)
+            self.assertEqual(db.execute("SELECT id FROM catalog").fetchone(), (catalog_id,))
             self.assertEqual(
                 db.execute("SELECT * FROM books").fetchone(),
                 (

@@ -67,14 +67,11 @@ Restart the service with the same volume. If you override the container
 user, grant that UID and GID write access instead.
 
 There is no built-in authentication. Use a trusted network or an
-authenticated reverse proxy for remote readers. Preserve the request's
-Host header when proxying the catalog.
+authenticated reverse proxy for remote readers. The feed uses root-relative links
+(`/opds` and `/books/…`), so serve both paths on the same host.
 
-For TLS termination, set `EBOOK_TRUSTED_PROXIES` to a comma-separated list
-of proxy hostnames or IP addresses (for example, `caddy`). Only requests
-from those addresses can use `X-Forwarded-Proto` and `X-Forwarded-Host`
-to set the public OPDS URLs. Configure the proxy to overwrite both headers.
-Names must resolve at startup. Restart after proxy address changes.
+The service and Calibre importer assign a [catalog UUID](internal/library/schema.sql)
+when creating a library. It stays with the database across restarts and domain changes.
 
 ## Import a Calibre library
 
@@ -212,7 +209,6 @@ memory.
 | `EBOOK_DATABASE` | `/data/library/library.db` | `data/library/library.db` |
 | `EBOOK_COVERS` | `/data/library/covers` | `data/library/covers` |
 | `EBOOK_ACTIVATION` | `/run/ebook-manager/activation` | `~/.config/ebook-manager/activation` |
-| `EBOOK_TRUSTED_PROXIES` | none | none |
 | `EBOOK_POLL_SECONDS` | `5` | `5` |
 
 The service reads these settings at startup. `EBOOK_LIBRARY` holds book files,
