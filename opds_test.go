@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"uuid"
@@ -52,7 +53,7 @@ func get(h http.Handler, url string) *httptest.ResponseRecorder {
 
 func entries(t *testing.T, h http.Handler) []entry {
 	t.Helper()
-	const url = "https://books.example/opds"
+	const url = "https://books.example/opds/titles"
 	w := get(h, url)
 	if w.Code != 200 || w.Header().Get("Content-Type") != feedType {
 		t.Fatal(w)
@@ -62,10 +63,10 @@ func entries(t *testing.T, h http.Handler) []entry {
 		t.Fatal(err)
 	}
 	id, ok := strings.CutPrefix(f.ID, "urn:uuid:")
-	if _, err := uuid.Parse(id); !ok || err != nil {
+	if _, err := uuid.Parse(strings.TrimSuffix(id, "#/opds/titles")); !ok || err != nil {
 		t.Fatalf("bad catalog ID %q", f.ID)
 	}
-	if f.Updated.IsZero() || f.Author != "Ebook Manager" || len(f.Links) != 2 || f.Links[0].Rel != "self" || f.Links[1].Rel != "start" || f.Links[0].Href != "/opds" || f.Links[1].Href != "/opds" {
+	if f.Updated.IsZero() || f.Author != "Ebook Manager" || len(f.Links) != 3 || f.Links[0].Rel != "self" || f.Links[1].Rel != "start" || f.Links[0].Href != "/opds/titles" || f.Links[1].Href != "/opds" {
 		t.Fatalf("bad feed %+v", f)
 	}
 	return f.Entries
@@ -169,5 +170,78 @@ func TestConfig(t *testing.T) {
 	c, err := loadConfig()
 	if err != nil || c.activation != filepath.Join(os.Getenv("HOME"), "private") || c.interval.Milliseconds() != 20 {
 		t.Fatalf("%+v %v", c, err)
+	}
+}
+
+func TestCatalogNavigation(t *testing.T) {
+	dir := t.TempDir()
+	db := openDB(t, dir)
+	h := handler(t, dir)
+	check := func(path, typ string, want ...string) feed {
+		t.Helper()
+		w := get(h, path)
+		var f feed
+		if w.Code != 200 || w.Header().Get("Content-Type") != typ || xml.Unmarshal(w.Body.Bytes(), &f) != nil {
+			t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+		}
+		if len(f.Links) != 3 || f.Links[0] != (link{Rel: "self", Href: path, Type: typ}) || f.Links[1] != (link{Rel: "start", Href: "/opds", Type: navigationType}) || f.Links[2] != (link{Rel: "search", Href: "/opds/search?q={searchTerms}", Type: feedType}) {
+			t.Fatalf("%s: links %+v", path, f.Links)
+		}
+		var got []string
+		for _, item := range f.Entries {
+			got = append(got, item.Title)
+			if len(item.Links) == 0 || typ == navigationType && item.Links[0].Rel != "subsection" {
+				t.Fatalf("bad links %+v", item)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: got %v, want %v", path, got, want)
+		}
+		return f
+	}
+	check("/opds", navigationType)
+	if _, err := db.Exec(`
+ INSERT INTO books(id,title,title_sort,date_added,last_modified,rating) VALUES
+ ('a','Alpha','Alpha','2025-01-01T00:00:00Z','2026-01-01T00:00:00Z',NULL),
+ ('b','Beta','Beta','2025-01-03T00:00:00Z','2025-01-03T00:00:00Z',NULL),
+ ('c','Café','Café','2025-01-02T00:00:00Z','2025-01-02T00:00:00Z',NULL),
+ ('d','Missing','Missing','2025-01-04T00:00:00Z','2025-01-04T00:00:00Z',10);
+ INSERT INTO files SELECT id,id,'PDF',id||'.pdf',1,hex(zeroblob(32)) FROM books WHERE id!='d';
+ INSERT INTO files VALUES ('e','a','EPUB','a.epub',1,hex(zeroblob(32)));`); err != nil {
+		t.Fatal(err)
+	}
+	check("/opds", navigationType, "Recently Added", "By Title")
+	if _, err := db.Exec(`
+ INSERT INTO authors VALUES (1,'Alice Z','Z, Alice'),(2,'Bob A','A, Bob');
+ INSERT INTO book_authors VALUES ('a',1,0),('a',2,1),('b',1,0),('d',2,0);
+ INSERT INTO series VALUES (1,'Wind & Rain','Wind & Rain');
+ INSERT INTO book_series VALUES ('a',1,NULL),('b',1,2),('c',1,1.5);
+ UPDATE books SET rating=9 WHERE id='a';
+ UPDATE books SET rating=10 WHERE id='b';`); err != nil {
+		t.Fatal(err)
+	}
+	root := check("/opds", navigationType, "Recently Added", "By Title", "By Author", "By Series", "By Rating")
+	follow := func(f feed, i int, want ...string) feed {
+		t.Helper()
+		l := f.Entries[i].Links[0]
+		return check(l.Href, l.Type, want...)
+	}
+	follow(root, 0, "Beta", "Café", "Alpha")
+	follow(root, 1, "Alpha", "Beta", "Café")
+	authors := follow(root, 2, "Bob A (1)", "Alice Z (2)")
+	follow(authors, 0, "Alpha")
+	follow(authors, 1, "Alpha", "Beta")
+	series := follow(root, 3, "Wind & Rain (3)")
+	follow(series, 0, "Café", "Beta", "Alpha")
+	ratings := follow(root, 4, "5 stars (1)", "4.5 stars (1)")
+	follow(ratings, 1, "Alpha")
+	check("/opds/search?q=CAF%C3%89", feedType, "Café")
+	check("/opds/search?q=bob", feedType, "Alpha")
+	check("/opds/search?q=wind+%26+rain", feedType, "Alpha", "Beta", "Café")
+	check("/opds/search?q=%25", feedType)
+	for _, path := range []string{"/opds/other", "/opds/titles/1", "/opds/authors/999", "/opds/series/bad", "/opds/ratings/11"} {
+		if w := get(h, path); w.Code != 404 {
+			t.Errorf("%s: %d", path, w.Code)
+		}
 	}
 }

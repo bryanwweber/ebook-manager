@@ -1,24 +1,25 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io/fs"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
-	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"uuid"
 
 	"github.com/bryanwweber/ebook-manager/internal/library"
-	"golang.org/x/text/cases"
 )
 
+const navigationType = "application/atom+xml;profile=opds-catalog;kind=navigation"
 const feedType = "application/atom+xml;profile=opds-catalog;kind=acquisition"
 
 var mediaTypes = map[string]string{".epub": "application/epub+zip", ".pdf": "application/pdf"}
@@ -47,7 +48,6 @@ type entry struct {
 	Content content   `xml:"content"`
 	Links   []link    `xml:"link"`
 	Authors *author   `xml:"author,omitempty"`
-	sortKey string
 }
 
 type content struct {
@@ -59,21 +59,41 @@ type author struct {
 	Name string `xml:"name"`
 }
 
-func catalog(ctx context.Context, db *library.DB) ([]byte, error) {
-	books, err := db.Books(ctx)
-	if err != nil {
-		return nil, err
+var views = map[string]string{
+	"recent":  "Recently Added",
+	"titles":  "By Title",
+	"authors": "By Author",
+	"series":  "By Series",
+	"ratings": "By Rating",
+	"search":  "Search",
+}
+
+func (f *feed) section(title, href, typ string, count int, updated time.Time) {
+	if count == 0 {
+		return
 	}
-	f := feed{ID: "urn:uuid:" + db.CatalogID, Title: "Ebook library", Author: "Ebook Manager", Updated: time.Unix(0, 0).UTC()}
-	for _, rel := range []string{"self", "start"} {
-		f.Links = append(f.Links, link{Rel: rel, Href: "/opds", Type: feedType})
+	if updated.After(f.Updated) {
+		f.Updated = updated
 	}
-	fold := cases.Fold()
+	label := fmt.Sprintf("%d books", count)
+	if count == 1 {
+		label = "1 book"
+	}
+	f.Entries = append(f.Entries, entry{
+		ID:      f.ID + "#" + href,
+		Title:   title,
+		Updated: updated,
+		Content: content{"text", label},
+		Links:   []link{{Rel: "subsection", Href: href, Type: typ}},
+	})
+}
+
+func (f *feed) addBooks(books []library.Book) {
 	for _, b := range books {
 		if b.Updated.After(f.Updated) {
 			f.Updated = b.Updated
 		}
-		item := entry{ID: "urn:uuid:" + b.ID, Title: b.Title, Updated: b.Updated, sortKey: fold.String(b.Sort)}
+		item := entry{ID: "urn:uuid:" + b.ID, Title: b.Title, Updated: b.Updated}
 		if b.Authors != "" {
 			item.Authors = &author{b.Authors}
 		}
@@ -85,22 +105,106 @@ func catalog(ctx context.Context, db *library.DB) ([]byte, error) {
 		item.Content = content{"text", b.Title + " (" + strings.Join(formats, ", ") + ")"}
 		f.Entries = append(f.Entries, item)
 	}
-	slices.SortStableFunc(f.Entries, func(a, b entry) int { return strings.Compare(a.sortKey, b.sortKey) })
-	body, err := xml.Marshal(f)
-	return append([]byte(xml.Header), body...), err
+}
+
+func catalog(r *http.Request, db *library.DB) (feed, string, error) {
+	ctx := r.Context()
+	kind, key := r.PathValue("kind"), r.PathValue("id")
+	path := "/opds"
+	f := feed{ID: "urn:uuid:" + db.CatalogID, Title: "Ebook Library", Author: "Ebook Manager", Updated: time.Unix(0, 0).UTC()}
+	typ := navigationType
+	group := kind == "authors" || kind == "series" || kind == "ratings"
+	if kind != "" {
+		if views[kind] == "" || key != "" && !group {
+			return f, "", sql.ErrNoRows
+		}
+		path += "/" + kind
+		f.Title = views[kind]
+	}
+	switch {
+	case kind == "":
+		s, err := db.Summary(ctx)
+		if err != nil {
+			return f, "", err
+		}
+		f.section(views["recent"], "/opds/recent", feedType, s.Total, s.Updated)
+		f.section(views["titles"], "/opds/titles", feedType, s.Total, s.Updated)
+		f.section(views["authors"], "/opds/authors", navigationType, s.Authors, s.Updated)
+		f.section(views["series"], "/opds/series", navigationType, s.Series, s.Updated)
+		f.section(views["ratings"], "/opds/ratings", navigationType, s.Ratings, s.Updated)
+	case group && key == "":
+		groups, err := db.Groups(ctx, kind)
+		if err != nil {
+			return f, "", err
+		}
+		for _, g := range groups {
+			if kind == "ratings" {
+				g.Name = fmt.Sprintf("%g stars", float64(g.ID)/2)
+				if g.ID == 2 {
+					g.Name = "1 star"
+				}
+			}
+			f.section(fmt.Sprintf("%s (%d)", g.Name, g.Count), fmt.Sprintf("%s/%d", path, g.ID), feedType, g.Count, g.Updated)
+		}
+	default:
+		typ = feedType
+		var id int64
+		if key != "" {
+			var err error
+			id, err = strconv.ParseInt(key, 10, 64)
+			if err != nil || strconv.FormatInt(id, 10) != key {
+				return f, "", sql.ErrNoRows
+			}
+			path += "/" + key
+		}
+		var search string
+		if kind == "search" {
+			search = strings.TrimSpace(r.URL.Query().Get("q"))
+			path += "?q=" + url.QueryEscape(search)
+		}
+		books, err := db.Browse(ctx, kind, id, search)
+		if err != nil {
+			return f, "", err
+		}
+		if key != "" && len(books) == 0 {
+			return f, "", sql.ErrNoRows
+		}
+		f.addBooks(books)
+	}
+	if kind != "" {
+		f.ID += "#" + path
+	}
+	f.Links = []link{
+		{Rel: "self", Href: path, Type: typ},
+		{Rel: "start", Href: "/opds", Type: navigationType},
+		{Rel: "search", Href: "/opds/search?q={searchTerms}", Type: feedType},
+	}
+	return f, typ, nil
 }
 
 func routes(root *os.Root, db *library.DB) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /opds", func(w http.ResponseWriter, r *http.Request) {
-		body, err := catalog(r.Context(), db)
-		if err != nil {
-			http.Error(w, "Cannot read library", http.StatusInternalServerError)
+	serveCatalog := func(w http.ResponseWriter, r *http.Request) {
+		f, typ, err := catalog(r, db)
+		if errors.Is(err, sql.ErrNoRows) {
+			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Content-Type", feedType)
-		w.Write(body)
-	})
+		if err != nil {
+			http.Error(w, "Cannot read library", 500)
+			return
+		}
+		body, err := xml.Marshal(f)
+		if err != nil {
+			http.Error(w, "Cannot encode catalog", 500)
+			return
+		}
+		w.Header().Set("Content-Type", typ)
+		w.Write(append([]byte(xml.Header), body...))
+	}
+	mux.HandleFunc("GET /opds", serveCatalog)
+	mux.HandleFunc("GET /opds/{kind}", serveCatalog)
+	mux.HandleFunc("GET /opds/{kind}/{id}", serveCatalog)
 	mux.HandleFunc("GET /books/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, err := uuid.Parse(r.PathValue("id"))
 		if err != nil {

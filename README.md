@@ -6,6 +6,20 @@ ACSM tickets. The scratch image runs as UID and GID 10001. It includes
 a static executable, a CA bundle for HTTPS, empty data directories,
 and the [license notices and matching source](#license).
 
+## Browse the catalog
+
+Open `/opds` to choose Recently Added, By Title, By Author, By Series, or
+By Rating. Empty categories are hidden. To open the alphabetical book
+list directly, use `/opds/titles`.
+
+Author, series, and rating lists show book counts. Co-authored books
+appear under each author. Series follow volume order, with unnumbered
+books last. Ratings use a five-star scale with half-star increments.
+
+In KOReader, open the catalog menu and choose **Search**. Search matches
+part of a title, author name, or series name across the entire library,
+ignoring case.
+
 ## Run with Docker
 
 SQLite is the catalog. The service creates `library.db` on first startup and
@@ -146,8 +160,7 @@ catalog entries keep their original metadata.
   dictionary and catalog. The page count comes from the PDF page tree.
   File creation dates are never used as publication dates.
 
-The OPDS feed displays the title and authors. The remaining fields are
-stored for future browsing. Missing sort names default to the displayed
+Book listings display the title and authors. Missing sort names default to the displayed
 names. If a title is unavailable, the file stem is used. Unreadable
 metadata does not prevent registration. The importer limits each XML
 document to 4 MiB and each cover to 12 MiB. It skips metadata extraction
