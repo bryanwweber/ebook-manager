@@ -12,9 +12,9 @@ import (
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
-// AddFulfillment commits the book, file and all relationships together.
+// AddBook commits the book, file and all relationships together.
 // The receipt remains available for a retry if registration fails.
-func (db *DB) AddFulfillment(ctx context.Context, m metadata.Metadata, f File, digest string) error {
+func (db *DB) AddBook(ctx context.Context, m metadata.Metadata, f File, digest string) error {
 	id := uuid.New().String()
 	var cover string
 	committed := false
