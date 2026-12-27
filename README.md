@@ -2,7 +2,7 @@
 
 Point an OPDS reader at `http://localhost:8080/opds` to browse and download
 EPUBs and PDFs. One Go process serves the library and watches an inbox for
-ACSM tickets. The scratch image runs as UID and GID 10001. It includes
+DRM-free EPUBs and ACSM tickets. The scratch image runs as UID and GID 10001. It includes
 a static executable, a CA bundle for HTTPS, empty data directories,
 and the [license notices and matching source](#license).
 
@@ -25,7 +25,7 @@ ignoring case.
 SQLite is the catalog. The service creates `library.db` on first startup and
 queries it for OPDS listings and downloads. Each book has a stable ID and one
 acquisition link per available format. Downloads support HTTP range requests.
-Loose files in the library are ignored. Use the ACSM inbox to add books.
+Loose files in the library are ignored. Use the inbox to add books.
 
 The [Dockerfile](Dockerfile) sets `EBOOK_LIBRARY=/data/library`.
 
@@ -38,14 +38,14 @@ docker build --pull -t ebook-manager .
 docker volume inspect ebook-library
 ```
 
-To serve an existing catalog without an ACSM inbox, run the following.
+To serve an existing catalog without an inbox, run the following.
 
 ```sh
 docker run --rm -p 127.0.0.1:8080:8080 \
   -v ebook-library:/data/library ebook-manager
 ```
 
-For automatic imports, use the [ACSM command](#import-acsm-tickets) instead.
+For automatic imports, see [direct EPUB imports](#import-epubs-directly) or [ACSM tickets](#import-acsm-tickets).
 Run one instance at a time. Check the feed and inspect the volume from another terminal.
 After startup, the volume should contain `library.db`.
 
@@ -86,6 +86,30 @@ when creating a library. It stays with the database across restarts and domain c
 
 Back up the complete volume with the service stopped to keep the catalog,
 files, covers and receipts together.
+
+## Import EPUBs directly
+
+Drop a DRM-free `.epub` into the top level of the inbox. Direct imports work
+offline without an activation directory. The same inbox can also receive
+ACSM tickets when [activation is configured](#import-acsm-tickets).
+
+```sh
+mkdir -p ./data/inbox
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -v "$PWD/data/inbox:/data/inbox:ro" \
+  -v ebook-library:/data/library ebook-manager
+```
+
+The watcher accepts mixed-case extensions and waits for two matching scans.
+It copies each EPUB unchanged into a library directory named for the file's
+SHA-256 digest. Byte-identical books already in the catalog are skipped,
+including copies of books imported from tickets. The inbox stays untouched.
+
+Direct imports check the ZIP, package and reading order before publication.
+The limits are 512 MiB per input, 1 GiB expanded and 65,536 ZIP entries.
+IDPF and Adobe font obfuscation are supported. Encrypted content, Adobe
+rights files and LCP licenses are rejected. Check the logs for failures.
+Touch the file or restart the service to retry a corrected import.
 
 ## Import ACSM tickets
 
@@ -147,7 +171,7 @@ PDFs or other DRM systems.
 
 ### Embedded book metadata
 
-New ACSM imports read metadata locally from the finished EPUB or PDF. This
+New imports read metadata locally from the finished EPUB or PDF. This
 step makes no network requests and leaves the book unchanged. Existing
 catalog entries keep their original metadata.
 

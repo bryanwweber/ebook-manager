@@ -77,6 +77,9 @@ func (db *DB) initialize() error {
 	default:
 		return fmt.Errorf("unsupported library schema version %d", version)
 	}
+	if _, err := tx.Exec("CREATE INDEX IF NOT EXISTS files_sha256 ON files(sha256)"); err != nil {
+		return err
+	}
 	if err := tx.QueryRow("SELECT id FROM catalog").Scan(&db.CatalogID); err != nil {
 		return err
 	}
@@ -94,5 +97,11 @@ func (db *DB) Download(ctx context.Context, id string) (File, string, error) {
 func (db *DB) HasFile(ctx context.Context, path string) (bool, error) {
 	var exists bool
 	err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM files WHERE relative_path=?)", path).Scan(&exists)
+	return exists, err
+}
+
+func (db *DB) HasDigest(ctx context.Context, digest string) (bool, error) {
+	var exists bool
+	err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM files WHERE sha256=?)", digest).Scan(&exists)
 	return exists, err
 }

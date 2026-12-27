@@ -64,13 +64,13 @@ func (i *inbox) scan(ctx context.Context) error {
 		}
 		name := file.Name()
 		ext := strings.ToLower(filepath.Ext(name))
-		if strings.HasPrefix(name, ".") || (ext != ".acsm" && ext != ".ascm") || !file.Type().IsRegular() {
+		if strings.HasPrefix(name, ".") || (ext != ".acsm" && ext != ".ascm" && ext != ".epub") || !file.Type().IsRegular() {
 			continue
 		}
 		info, err := file.Info()
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
-				slog.Warn("Cannot inspect ACSM request", "ticket", name, "error", err)
+				slog.Warn("Cannot inspect inbox file", "file", name, "error", err)
 			}
 			continue
 		}
@@ -84,6 +84,16 @@ func (i *inbox) scan(ctx context.Context) error {
 		}
 		next[name] = previous
 		if previous.processed {
+			continue
+		}
+		if ext == ".epub" {
+			processed, err := i.importEPUB(ctx, dir, name, previous)
+			if processed {
+				next[name] = observation{info: info, processed: true}
+			}
+			if err != nil {
+				slog.Error("Could not import EPUB", "file", name, "error", err)
+			}
 			continue
 		}
 		data, err := dir.ReadFile(name)
@@ -181,7 +191,7 @@ func (i *inbox) register(ctx context.Context, dest string) error {
 		return err
 	}
 	if len(files) != 1 || !files[0].Type().IsRegular() {
-		return errors.New("invalid fulfillment receipt")
+		return errors.New("invalid book receipt")
 	}
 	name := files[0].Name()
 	ext := filepath.Ext(name)
@@ -202,6 +212,16 @@ func (i *inbox) register(ctx context.Context, dest string) error {
 	if err != nil {
 		return err
 	}
+	digest := fmt.Sprintf("%x", hash.Sum(nil))
+	if exists, err := i.db.HasDigest(ctx, digest); err != nil || exists {
+		return err
+	}
+	return i.registerFile(ctx, f, relative, size, digest)
+}
+
+func (i *inbox) registerFile(ctx context.Context, f *os.File, relative string, size int64, digest string) error {
+	name := filepath.Base(relative)
+	ext := filepath.Ext(name)
 	file := library.File{Path: relative, Format: strings.ToUpper(ext[1:]), Size: size}
 	m, err := metadata.Extract(f, size, file.Format)
 	if err != nil {
@@ -211,5 +231,5 @@ func (i *inbox) register(ctx context.Context, dest string) error {
 	if m.Title == "" {
 		m.Title = strings.TrimSuffix(name, ext)
 	}
-	return i.db.AddFulfillment(ctx, m, file, fmt.Sprintf("%x", hash.Sum(nil)))
+	return i.db.AddBook(ctx, m, file, digest)
 }
