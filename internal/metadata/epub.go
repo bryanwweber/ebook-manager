@@ -19,6 +19,7 @@ import (
 )
 
 type packageItem struct {
+	MediaType  string `xml:"media-type,attr"`
 	ID         string `xml:"id,attr"`
 	Href       string `xml:"href,attr"`
 	Properties string `xml:"properties,attr"`
@@ -44,37 +45,54 @@ func epub(r io.ReaderAt, size int64) (Metadata, error) {
 	if err != nil {
 		return m, err
 	}
-	var index struct {
-		Roots []struct {
-			Path string `xml:"full-path,attr"`
-		} `xml:"rootfiles>rootfile"`
-	}
-	if err := readXML(z, "META-INF/container.xml", &index); err != nil {
-		return m, err
-	}
-	if len(index.Roots) == 0 {
-		return m, errors.New("missing EPUB rootfile")
-	}
-	opf := index.Roots[0].Path
-	var pkg struct {
-		Metadata struct {
-			Fields []field `xml:",any"`
-		} `xml:"metadata"`
-		Items []packageItem `xml:"manifest>item"`
-	}
-	if err := readXML(z, opf, &pkg); err != nil {
+	pkg, err := readPackage(z)
+	if err != nil {
 		return m, err
 	}
 	coverID := m.readFields(pkg.Metadata.Fields)
 	for _, item := range pkg.Items {
 		if (coverID != "" && item.ID == coverID) || slices.Contains(strings.Fields(item.Properties), "cover-image") {
-			m.readCover(z, opf, item.Href)
+			m.readCover(z, pkg.Path, item.Href)
 			if m.Cover != nil {
 				break
 			}
 		}
 	}
 	return m, nil
+}
+
+type epubPackage struct {
+	XMLName  xml.Name `xml:"package"`
+	Path     string   `xml:"-"`
+	Metadata struct {
+		Fields []field `xml:",any"`
+	} `xml:"metadata"`
+	Items []packageItem `xml:"manifest>item"`
+	Spine []struct {
+		IDRef string `xml:"idref,attr"`
+	} `xml:"spine>itemref"`
+}
+
+func readPackage(z *zip.Reader) (epubPackage, error) {
+	var pkg epubPackage
+	var index struct {
+		XMLName xml.Name `xml:"container"`
+		Roots   []struct {
+			Path string `xml:"full-path,attr"`
+		} `xml:"rootfiles>rootfile"`
+	}
+	if err := readXML(z, "META-INF/container.xml", &index); err != nil {
+		return pkg, err
+	}
+	if len(index.Roots) == 0 {
+		return pkg, errors.New("missing EPUB rootfile")
+	}
+	opf := index.Roots[0].Path
+	if err := readXML(z, opf, &pkg); err != nil {
+		return pkg, err
+	}
+	pkg.Path = opf
+	return pkg, nil
 }
 
 func readXML(z *zip.Reader, name string, out any) error {

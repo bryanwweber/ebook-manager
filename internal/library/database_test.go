@@ -26,7 +26,7 @@ func TestSchemaAndTransactions(t *testing.T) {
 		t.Fatal("foreign keys disabled")
 	}
 	file := File{Path: "receipt/test.epub", Format: "EPUB", Size: 4}
-	if err := db.AddFulfillment(t.Context(), metadata.Metadata{Title: "Test"}, file, "invalid"); err == nil {
+	if err := db.AddBook(t.Context(), metadata.Metadata{Title: "Test"}, file, "invalid"); err == nil {
 		t.Fatal("invalid checksum accepted")
 	}
 	var n int
@@ -96,7 +96,7 @@ func TestRollbackCoverAndMetadata(t *testing.T) {
 	m := metadata.Metadata{Title: "Title", Authors: []metadata.SortableName{{Name: "Author"}},
 		Languages: []string{"eng"}, Cover: []byte("image"), CoverExt: ".jpg", PageCount: 5}
 	f := File{Path: "receipt/sample.pdf", Format: "PDF", Size: 10}
-	if err := db.AddFulfillment(t.Context(), m, f, strings.Repeat("a", 64)); err == nil {
+	if err := db.AddBook(t.Context(), m, f, strings.Repeat("a", 64)); err == nil {
 		t.Fatal("expected failure")
 	}
 	var n int

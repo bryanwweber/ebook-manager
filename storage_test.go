@@ -63,7 +63,7 @@ func TestSeparateStorage(t *testing.T) {
 	defer db.Close()
 	m := metadata.Metadata{Title: "Test", Cover: []byte("cover"), CoverExt: ".png"}
 	f := library.File{Path: "receipt/test.epub", Format: "EPUB", Size: 4}
-	if err := db.AddFulfillment(t.Context(), m, f, strings.Repeat("a", 64)); err != nil {
+	if err := db.AddBook(t.Context(), m, f, strings.Repeat("a", 64)); err != nil {
 		t.Fatal(err)
 	}
 	var cover string
