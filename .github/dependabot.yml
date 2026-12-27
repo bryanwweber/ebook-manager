@@ -6,7 +6,8 @@ updates:
       interval: "cron"
       cronjob: "0 9 1 * *"
     allow:
-      - dependency-type: "all"
+      # Keep modernc.org/libc aligned with the version required by modernc.org/sqlite.
+      - dependency-type: "direct"
     groups:
       go-dependencies:
         patterns:
