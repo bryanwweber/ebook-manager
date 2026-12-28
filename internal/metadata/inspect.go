@@ -52,6 +52,11 @@ func inspectPackage(z *zip.Reader) (*packageDocument, error) {
 		return nil, err
 	}
 	for _, f := range z.File {
+		// zip.Reader.Open normalizes backslashes, while replacing an
+		// archive member requires its exact name.
+		if strings.Contains(f.Name, "\\") {
+			return nil, errInvalidEPUB
+		}
 		if f.Name == "META-INF/signatures.xml" {
 			return nil, errors.New("cannot edit a signed EPUB")
 		}
@@ -99,12 +104,25 @@ func inspectPackage(z *zip.Reader) (*packageDocument, error) {
 		return nil, errors.New("editing requires exactly one package metadata element")
 	}
 	id := ids[attribute(root, "unique-identifier")]
-	if id == nil || id.Parent() != fields || id.Tag != "identifier" || id.NamespaceURI() != dcNS ||
-		len(id.ChildElements()) != 0 || strings.TrimSpace(id.Text()) == "" {
+	if id == nil || id.Parent() != fields || id.Tag != "identifier" || id.NamespaceURI() != dcNS {
 		return nil, errors.New("cannot identify the EPUB publication identifier")
 	}
+	// Element.Text stops at processing instructions. Collect all direct
+	// character data, just as the importer's XML decoder does.
+	var identifier strings.Builder
+	for _, token := range id.Child {
+		switch node := token.(type) {
+		case *etree.CharData:
+			identifier.WriteString(node.Data)
+		case *etree.Element:
+			return nil, errInvalidEPUB
+		}
+	}
+	if strings.TrimSpace(identifier.String()) == "" {
+		return nil, errors.New("empty EPUB publication identifier")
+	}
 	return &packageDocument{
-		EPUBInfo: EPUBInfo{PackagePath: path, Version: version, Identifier: id.Text()},
+		EPUBInfo: EPUBInfo{PackagePath: path, Version: version, Identifier: identifier.String()},
 		doc:      doc,
 		metadata: fields,
 		ids:      ids,

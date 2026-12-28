@@ -14,7 +14,7 @@ const (
 		version="3.0" unique-identifier="pub">
 		<p:metadata xmlns:d="http://purl.org/dc/elements/1.1/">
 			<d:identifier id="isbn">9780000000002</d:identifier>
-			<d:identifier ext:id="unrelated" id="pub">urn:uuid:example</d:identifier>
+			<d:identifier ext:id="unrelated" id="pub">urn:uuid:<?split text?>example</d:identifier>
 			<d:title>Title</d:title><d:language>en</d:language>
 			<ext:custom id="custom">keep me</ext:custom>
 		</p:metadata>
@@ -97,6 +97,7 @@ func TestInspectRejectsUnsafePackage(t *testing.T) {
 	}
 	for name, src := range map[string][]byte{
 		"conflicting paths":   inspectionFixture(t, strings.Replace(container, "full-path=", `xmlns:x="urn:other" x:full-path="other.opf" full-path=`, 1), packageXML),
+		"backslash signature": inspectionFixture(t, container, packageXML, `META-INF\signatures.xml`),
 		"duplicate entry":     inspectionFixture(t, container, packageXML, "OPS/text.opf"),
 		"rights":              inspectionFixture(t, container, packageXML, "META-INF/rights.xml"),
 		"duplicate ID":        change(`id="custom"`, `id="pub"`),
