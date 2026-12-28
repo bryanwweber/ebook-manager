@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bryanwweber/ebook-manager/internal/epub"
 	"github.com/bryanwweber/ebook-manager/internal/library"
-	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
 const fontManifest = `<encryption xmlns:enc="http://www.w3.org/2001/04/xmlenc#">
@@ -84,7 +84,7 @@ func TestDirectEPUBRejectsInvalidInput(t *testing.T) {
 	i, _ := newInbox(t)
 	oversized := filepath.Join(i.cfg.inbox, "large.epub")
 	write(t, oversized, "")
-	if err := os.Truncate(oversized, metadata.MaxEPUBSize+1); err != nil {
+	if err := os.Truncate(oversized, epub.MaxSize+1); err != nil {
 		t.Fatal(err)
 	}
 	for name, data := range map[string]string{

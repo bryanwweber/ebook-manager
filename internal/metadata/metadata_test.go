@@ -108,6 +108,21 @@ func TestEPUB2(t *testing.T) {
 	}
 }
 
+func TestEPUBTitleNamespaces(t *testing.T) {
+	for _, fields := range []string{
+		`<ext:title xmlns:ext="urn:extra">Other</ext:title>
+		<dc:title xmlns:ext="urn:extra" opf:file-as="Sea, The" ext:file-as="Keep">The Sea</dc:title>`,
+		`<dc:title xmlns:ext="urn:extra" id="t" ext:id="other">The Sea</dc:title>
+		<meta refines="#t" property="file-as">Sea, The</meta>
+		<ext:meta xmlns:ext="urn:extra" refines="#t" property="file-as">Keep</ext:meta>`,
+	} {
+		m := extract(t, "epub", makeEPUB(t, fields, "", nil))
+		if m.Title != "The Sea" || m.TitleSort != "Sea, The" {
+			t.Errorf("got title %q, sort %q", m.Title, m.TitleSort)
+		}
+	}
+}
+
 func TestBrokenMetadata(t *testing.T) {
 	for _, format := range []string{"EPUB", "PDF", "UNKNOWN"} {
 		if _, err := Extract(strings.NewReader("bad"), 3, format); err == nil {

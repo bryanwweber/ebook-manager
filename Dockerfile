@@ -4,6 +4,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
 COPY internal/adept/*.go ./internal/adept/
+COPY internal/epub/*.go ./internal/epub/
 COPY internal/metadata/*.go ./internal/metadata/
 COPY internal/library/*.go internal/library/*.sql ./internal/library/
 RUN go mod vendor && \

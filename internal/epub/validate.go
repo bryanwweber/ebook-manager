@@ -1,4 +1,4 @@
-package metadata
+package epub
 
 import (
 	"archive/zip"
@@ -12,16 +12,16 @@ import (
 	"strings"
 )
 
-const MaxEPUBSize = 512 << 20
+const MaxSize = 512 << 20
 
 var (
 	errInvalidEPUB   = errors.New("invalid or corrupt EPUB")
 	errProtectedEPUB = errors.New("encrypted or rights-managed EPUB is unsupported for direct import")
 )
 
-// ValidateEPUB checks direct imports before publication. Only return safe
+// Validate checks direct imports before publication. Only return safe
 // diagnostics, since archive and XML errors can include document contents.
-func ValidateEPUB(ctx context.Context, r io.ReaderAt, size int64) error {
+func Validate(ctx context.Context, r io.ReaderAt, size int64) error {
 	z, err := zip.NewReader(r, size)
 	if err != nil {
 		return errInvalidEPUB
@@ -76,7 +76,7 @@ func checkStructure(z *zip.Reader) error {
 	if err != nil || string(data) != "application/epub+zip" {
 		return errInvalidEPUB
 	}
-	pkg, err := readPackage(z)
+	pkg, err := ReadPackage(z)
 	if err != nil || len(pkg.Spine) == 0 {
 		return errInvalidEPUB
 	}
