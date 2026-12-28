@@ -39,6 +39,7 @@ func TestWireHash(t *testing.T) {
 
 type testIdentities struct {
 	byteBooks, adobe *rsa.PrivateKey
+	issuedAt         time.Time
 }
 
 func generateIdentities(t *testing.T) testIdentities {
@@ -50,7 +51,7 @@ func generateIdentities(t *testing.T) testIdentities {
 		}
 		return key
 	}
-	return testIdentities{generate(), generate()}
+	return testIdentities{byteBooks: generate(), adobe: generate(), issuedAt: time.Now()}
 }
 
 func openLibrary(t *testing.T, dir string) *library.DB {
@@ -73,7 +74,9 @@ func createActivation(t *testing.T, keys testIdentities, server string, opts act
 	dir := t.TempDir()
 	salt := []byte("0123456789abcdef")
 	credentials := func(key *rsa.PrivateKey, vendor string) string {
-		template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour)}
+		// The reference and Go activations must send identical certificates
+		// to /Auth even when created on opposite sides of a second boundary.
+		template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: keys.issuedAt, NotAfter: keys.issuedAt.Add(time.Hour)}
 		der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 		if err != nil {
 			t.Fatal(err)
