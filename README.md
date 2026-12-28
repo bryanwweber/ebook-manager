@@ -262,9 +262,14 @@ Check the code and build a static executable with the following commands.
 gofmt -l .
 go mod tidy -diff
 go vet ./...
+go run github.com/securego/gosec/v2/cmd/gosec@v2.31.0 -quiet -include=G201,G202,G701 ./...
 go test -race ./...
 CGO_ENABLED=0 go build -trimpath -o ebook-manager .
 ```
+
+The pinned gosec checks flag SQL formatting, concatenation and untrusted
+input reaching SQL queries. Keep queries fixed and bind values using SQL
+parameters. The linter runs separately from the service dependencies.
 
 GitHub Actions runs checks and builds the image on pushes and pull requests.
 Only successful tag pushes publish the tested image to
