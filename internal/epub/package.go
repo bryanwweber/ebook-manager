@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"slices"
 )
 
 const maxXML = 4 << 20
@@ -30,6 +31,28 @@ type Field struct {
 	Event    string `xml:"event,attr"`
 	Property string `xml:"property,attr"`
 	Refines  string `xml:"refines,attr"`
+}
+
+// UnmarshalXML keeps extension names from shadowing metadata. Unqualified
+// names remain readable for older books that omit namespace declarations.
+func (f *Field) UnmarshalXML(d *xml.Decoder, start xml.StartElement) error {
+	ns := dcNS
+	if start.Name.Local == "meta" {
+		ns = opfNS
+	}
+	if start.Name.Space != "" && start.Name.Space != ns {
+		return d.Skip()
+	}
+	start.Attr = slices.DeleteFunc(start.Attr, func(a xml.Attr) bool {
+		switch a.Name.Local {
+		case "file-as", "role", "scheme", "event":
+			return a.Name.Space != "" && a.Name.Space != opfNS
+		default:
+			return a.Name.Space != ""
+		}
+	})
+	type field Field
+	return d.DecodeElement((*field)(f), &start)
 }
 
 // Package contains the OPF fields used for extraction and structural checks.

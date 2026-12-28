@@ -37,6 +37,7 @@ func TestSetTitlePreservesOtherFields(t *testing.T) {
 	for _, tc := range []struct{ version, fields string }{
 		{"3.0", titles + other},
 		{"2.0", `<d:title p:file-as="Old sort" ext:file-as="Keep">Original</d:title>` + other},
+		{"2.0", `<d:title file-as="Old sort">Original</d:title>` + other},
 	} {
 		t.Run(tc.version, func(t *testing.T) {
 			p := titleFixture(t, tc.version, tc.fields)

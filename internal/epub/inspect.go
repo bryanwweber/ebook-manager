@@ -101,7 +101,7 @@ func inspectPackage(z *zip.Reader) (*packageDocument, error) {
 	}
 	fields := onlyChild(root, opfNS, "metadata")
 	if fields == nil {
-		return nil, errors.New("editing requires exactly one package epub element")
+		return nil, errors.New("editing requires exactly one package metadata element")
 	}
 	id := ids[attribute(root, "unique-identifier")]
 	if id == nil || id.Parent() != fields || id.Tag != "identifier" || id.NamespaceURI() != dcNS {

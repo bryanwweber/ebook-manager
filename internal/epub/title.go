@@ -79,7 +79,7 @@ func (p *packageDocument) setTitle(value, sort string) error {
 	// Some books also carry the older OPF attribute. Keep it consistent
 	// without changing similarly named extension attributes.
 	for i, a := range title.Attr {
-		if a.Key == "file-as" && a.NamespaceURI() == opfNS {
+		if a.Key == "file-as" && (a.Space == "" || a.NamespaceURI() == opfNS) {
 			title.Attr[i].Value = sort
 		}
 	}
