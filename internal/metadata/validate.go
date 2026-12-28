@@ -26,6 +26,30 @@ func ValidateEPUB(ctx context.Context, r io.ReaderAt, size int64) error {
 	if err != nil {
 		return errInvalidEPUB
 	}
+	if err := checkStructure(z); err != nil {
+		return err
+	}
+	// Read to EOF to check decompression and CRC even for non-metadata files.
+	for _, f := range z.File {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		in, err := f.Open()
+		if err != nil {
+			return errInvalidEPUB
+		}
+		_, err = io.Copy(io.Discard, in)
+		in.Close()
+		if err != nil {
+			return errInvalidEPUB
+		}
+	}
+	return nil
+}
+
+// checkStructure checks the archive and reading order without inflating all
+// chapters and resources. Publication still requires the full CRC pass above.
+func checkStructure(z *zip.Reader) error {
 	if len(z.File) > 65536 {
 		return errors.New("too many EPUB entries")
 	}
@@ -78,21 +102,6 @@ func ValidateEPUB(ctx context.Context, r io.ReaderAt, size int64) error {
 	}
 	if files["META-INF/encryption.xml"] != nil && !onlyObfuscatedFonts(z, fonts) {
 		return errProtectedEPUB
-	}
-	// Read to EOF to check decompression and CRC even for non-metadata files.
-	for _, f := range z.File {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		in, err := f.Open()
-		if err != nil {
-			return errInvalidEPUB
-		}
-		_, err = io.Copy(io.Discard, in)
-		in.Close()
-		if err != nil {
-			return errInvalidEPUB
-		}
 	}
 	return nil
 }
