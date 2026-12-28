@@ -96,16 +96,20 @@ func readPackage(z *zip.Reader) (epubPackage, error) {
 }
 
 func readXML(z *zip.Reader, name string, out any) error {
-	f, err := z.Open(name)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	data, err := readLimited(f, maxXML)
+	data, err := xmlBytes(z, name)
 	if err != nil {
 		return err
 	}
 	return xml.Unmarshal(data, out)
+}
+
+func xmlBytes(z *zip.Reader, name string) ([]byte, error) {
+	f, err := z.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return readLimited(f, maxXML)
 }
 
 // EPUB 3 refines an element by ID, often after the element it describes.
