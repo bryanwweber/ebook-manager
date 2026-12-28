@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"os"
 	"time"
 	"uuid"
@@ -57,12 +58,12 @@ func (db *DB) AddBook(ctx context.Context, m metadata.Metadata, f File, digest s
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO files(id,book_id,format,relative_path,size_bytes,sha256)
-        VALUES(?,?,?,?,?,?)`, uuid.New().String(), id, f.Format, f.Path, f.Size, digest); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO files(id,book_id,format,relative_path,size_bytes,sha256,original_sha256)
+        VALUES(?,?,?,?,?,?,?)`, uuid.New().String(), id, f.Format, f.Path, f.Size, digest, digest); err != nil {
 		return err
 	}
 	for position, author := range m.Authors {
-		key, err := namedID(ctx, tx, "authors", author)
+		key, err := authorQueries.namedID(ctx, tx, author)
 		if err != nil {
 			return err
 		}
@@ -72,7 +73,7 @@ func (db *DB) AddBook(ctx context.Context, m metadata.Metadata, f File, digest s
 		}
 	}
 	for _, series := range m.Series {
-		key, err := namedID(ctx, tx, "series", series.SortableName)
+		key, err := seriesQueries.namedID(ctx, tx, series.SortableName)
 		if err != nil {
 			return err
 		}
@@ -99,16 +100,21 @@ func (db *DB) AddBook(ctx context.Context, m metadata.Metadata, f File, digest s
 }
 
 // Reuse existing names without replacing their curated sort values.
-// Table is always one of the two literal names above.
-func namedID(ctx context.Context, tx *sql.Tx, table string, name metadata.SortableName) (int64, error) {
+func (q groupQueries) namedID(ctx context.Context, tx *sql.Tx, name metadata.SortableName) (int64, error) {
+	key := nameKey(name.Name)
 	var id int64
-	err := tx.QueryRowContext(ctx, "SELECT id FROM "+table+" WHERE name=? COLLATE NOCASE ORDER BY id LIMIT 1", name.Name).Scan(&id)
-	if !errors.Is(err, sql.ErrNoRows) {
+	var count int
+	err := tx.QueryRowContext(ctx, q.match, key).Scan(&count, &id)
+	if err != nil || count == 1 {
 		return id, err
 	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO "+table+"(name,sort_name) VALUES(?,?)", name.Name, cmp.Or(name.Sort, name.Name))
+	res, err := tx.ExecContext(ctx, q.insert, name.Name, cmp.Or(name.Sort, name.Name), key)
 	if err != nil {
 		return 0, err
 	}
-	return res.LastInsertId()
+	id, err = res.LastInsertId()
+	if err == nil && count > 1 {
+		slog.Warn("Ambiguous imported name, review separate group", "kind", q.kind, "id", id)
+	}
+	return id, err
 }

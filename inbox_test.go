@@ -221,8 +221,8 @@ func TestRegistrationRetry(t *testing.T) {
 
 func TestRegisterEmbeddedMetadata(t *testing.T) {
 	i, calls := newInbox(t)
-	if _, err := i.db.Exec(`INSERT INTO authors VALUES(7,'Ada Smith','Smith, Ada');
-        INSERT INTO series VALUES(10,'An Arc','Arc, An')`); err != nil {
+	if _, err := i.db.Exec(`INSERT INTO authors VALUES(7,'Ada Smith','Smith, Ada','ada smith');
+        INSERT INTO series VALUES(10,'An Arc','Arc, An','an arc')`); err != nil {
 		t.Fatal(err)
 	}
 	var cover, book bytes.Buffer

@@ -97,36 +97,43 @@ func (db *DB) Books(ctx context.Context) ([]Book, error) {
 	return db.Browse(ctx, "titles", 0, "")
 }
 
-// Browse selects a book listing. Only fixed SQL fragments are interpolated.
+// Browse selects a book listing. Each view uses a compile-time SQL string.
 // Fold text in Go because SQLite NOCASE handles only ASCII.
 func (db *DB) Browse(ctx context.Context, kind string, id int64, search string) ([]Book, error) {
-	position, series, filter := "NULL", "''", ""
+	const (
+		fields    = `SELECT b.id, b.title, b.title_sort, b.last_modified,b.date_added,`
+		bookFiles = `,
+			coalesce((SELECT group_concat(a.name, ' & ' ORDER BY ba.position)
+			FROM book_authors ba JOIN authors a ON a.id=ba.author_id WHERE ba.book_id=b.id), ''),
+			f.id, f.format, f.size_bytes
+			FROM books b JOIN files f ON f.book_id=b.id `
+		listing = fields + "NULL,''" + bookFiles
+		order   = " ORDER BY b.id, f.format"
+	)
+	var query string
 	var args []any
 	switch kind {
 	case "authors":
-		filter = "JOIN book_authors selected ON selected.book_id=b.id AND selected.author_id=?"
+		query = listing + "JOIN book_authors selected ON selected.book_id=b.id AND selected.author_id=?" + order
 		args = append(args, id)
 	case "series":
-		filter = "JOIN book_series selected ON selected.book_id=b.id AND selected.series_id=?"
-		position = "selected.position"
+		query = fields + "selected.position,''" + bookFiles +
+			"JOIN book_series selected ON selected.book_id=b.id AND selected.series_id=?" + order
 		args = append(args, id)
 	case "ratings":
-		filter = "WHERE b.rating=?"
+		query = listing + "WHERE b.rating=?" + order
 		args = append(args, id)
 	case "search":
-		series = `(SELECT coalesce(group_concat(s.name,char(10)),'') FROM book_series bs JOIN series s ON s.id=bs.series_id WHERE bs.book_id=b.id)`
+		query = fields + `NULL,(SELECT coalesce(group_concat(s.name,char(10)),'')
+			FROM book_series bs JOIN series s ON s.id=bs.series_id WHERE bs.book_id=b.id)` + bookFiles + order
 	case "titles", "recent":
+		query = listing + order
 	default:
 		return nil, fmt.Errorf("unknown view %q", kind)
 	}
 	fold := cases.Fold()
 	search = fold.String(search)
-	rows, err := db.QueryContext(ctx, `SELECT b.id, b.title, b.title_sort, b.last_modified,b.date_added,`+position+","+series+`,
-        coalesce((SELECT group_concat(a.name, ' & ' ORDER BY ba.position)
-        FROM book_authors ba JOIN authors a ON a.id=ba.author_id WHERE ba.book_id=b.id), ''),
-        f.id, f.format, f.size_bytes
-        FROM books b JOIN files f ON f.book_id=b.id
-        `+filter+` ORDER BY b.id, f.format`, args...)
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

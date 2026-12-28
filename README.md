@@ -87,6 +87,19 @@ when creating a library. It stays with the database across restarts and domain c
 Back up the complete volume with the service stopped to keep the catalog,
 files, covers and receipts together.
 
+### Catalog upgrade
+
+On first startup with a version 1 catalog, the service upgrades SQLite to
+version 2 in a single transaction. Back up the stopped service before
+upgrading. Older releases cannot open a version 2 catalog. To roll back,
+restore the matching backup with the service stopped.
+
+The upgrade preserves book IDs, files and existing groups. New imports
+reuse an author or series when exactly one name matches after Unicode
+normalization, case folding and whitespace cleanup. The existing spelling
+and sort name take precedence. If multiple groups match, the importer
+creates a separate group and logs its ID for review.
+
 ## Import EPUBs directly
 
 Drop a DRM-free `.epub` into the top level of the inbox. Direct imports work
@@ -249,9 +262,14 @@ Check the code and build a static executable with the following commands.
 gofmt -l .
 go mod tidy -diff
 go vet ./...
+go run github.com/securego/gosec/v2/cmd/gosec@v2.31.0 -quiet -include=G201,G202,G701 ./...
 go test -race ./...
 CGO_ENABLED=0 go build -trimpath -o ebook-manager .
 ```
+
+The pinned gosec checks flag SQL formatting, concatenation and untrusted
+input reaching SQL queries. Keep queries fixed and bind values using SQL
+parameters. The linter runs separately from the service dependencies.
 
 GitHub Actions runs checks and builds the image on pushes and pull requests.
 Only successful tag pushes publish the tested image to

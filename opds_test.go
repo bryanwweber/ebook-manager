@@ -105,11 +105,11 @@ func TestCatalog(t *testing.T) {
         INSERT INTO books(id,title,title_sort,date_added,last_modified) VALUES
           ('b1','Qué & <Why>','Qué','2025-06-01T00:00:00Z','2025-06-01T00:00:00Z'),
           ('b2','The Other','Other, The','2025-06-02T00:00:00Z','2025-06-02T00:00:00Z');
-        INSERT INTO authors VALUES (1,'A','A'),(2,'B','B');
+        INSERT INTO authors(id,name,sort_name) VALUES (1,'A','A'),(2,'B','B');
         INSERT INTO book_authors VALUES ('b1',1,1),('b1',2,0);
         INSERT INTO files VALUES
-          ('add535cb-8f0e-5ff5-b770-edca7633af7b','b1','EPUB','Author/Qué & <Why>.EPUB',4,hex(zeroblob(32))),
-          ('ad5f319b-1ad9-45a0-a0b5-c0db15ca50a2','b2','PDF','Author/Other.pdf',3,hex(zeroblob(32)));
+          ('add535cb-8f0e-5ff5-b770-edca7633af7b','b1','EPUB','Author/Qué & <Why>.EPUB',4,hex(zeroblob(32)),hex(zeroblob(32))),
+          ('ad5f319b-1ad9-45a0-a0b5-c0db15ca50a2','b2','PDF','Author/Other.pdf',3,hex(zeroblob(32)),hex(zeroblob(32)));
     `); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestCatalog(t *testing.T) {
 	if w.Code != 206 || w.Body.String() != "pu" {
 		t.Fatal(w)
 	}
-	if _, err := db.Exec(`INSERT INTO files VALUES ('ee70ad7b-1cc4-4718-8539-16a20e10f54c','b1','PDF','Author/second.pdf',3,hex(zeroblob(32)))`); err != nil {
+	if _, err := db.Exec(`INSERT INTO files VALUES ('ee70ad7b-1cc4-4718-8539-16a20e10f54c','b1','PDF','Author/second.pdf',3,hex(zeroblob(32)),hex(zeroblob(32)))`); err != nil {
 		t.Fatal(err)
 	}
 	items = entries(t, h)
@@ -206,15 +206,15 @@ func TestCatalogNavigation(t *testing.T) {
  ('b','Beta','Beta','2025-01-03T00:00:00Z','2025-01-03T00:00:00Z',NULL),
  ('c','Café','Café','2025-01-02T00:00:00Z','2025-01-02T00:00:00Z',NULL),
  ('d','Missing','Missing','2025-01-04T00:00:00Z','2025-01-04T00:00:00Z',10);
- INSERT INTO files SELECT id,id,'PDF',id||'.pdf',1,hex(zeroblob(32)) FROM books WHERE id!='d';
- INSERT INTO files VALUES ('e','a','EPUB','a.epub',1,hex(zeroblob(32)));`); err != nil {
+ INSERT INTO files SELECT id,id,'PDF',id||'.pdf',1,hex(zeroblob(32)),hex(zeroblob(32)) FROM books WHERE id!='d';
+ INSERT INTO files VALUES ('e','a','EPUB','a.epub',1,hex(zeroblob(32)),hex(zeroblob(32)));`); err != nil {
 		t.Fatal(err)
 	}
 	check("/opds", navigationType, "Recently Added", "By Title")
 	if _, err := db.Exec(`
- INSERT INTO authors VALUES (1,'Alice Z','Z, Alice'),(2,'Bob A','A, Bob');
+ INSERT INTO authors(id,name,sort_name) VALUES (1,'Alice Z','Z, Alice'),(2,'Bob A','A, Bob');
  INSERT INTO book_authors VALUES ('a',1,0),('a',2,1),('b',1,0),('d',2,0);
- INSERT INTO series VALUES (1,'Wind & Rain','Wind & Rain');
+ INSERT INTO series(id,name,sort_name) VALUES (1,'Wind & Rain','Wind & Rain');
  INSERT INTO book_series VALUES ('a',1,NULL),('b',1,2),('c',1,1.5);
  UPDATE books SET rating=9 WHERE id='a';
  UPDATE books SET rating=10 WHERE id='b';`); err != nil {
