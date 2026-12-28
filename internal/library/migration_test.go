@@ -30,7 +30,7 @@ func TestMigrateCatalogAndReuseCanonicalGroups(t *testing.T) {
         INSERT INTO catalog VALUES(1,'catalog-id');
         INSERT INTO books(id,title,title_sort,date_added,last_modified)
             VALUES ('old','Book','Book','2025-01-01T00:00:00Z','2025-01-01T00:00:00Z');
-        INSERT INTO authors VALUES(23,'Émile Zola','Zola, Émile');
+        INSERT INTO authors VALUES(23,'Émile Zola','Zola, Émile'),(26,'Μαΐα','Μαΐα');
         INSERT INTO authors VALUES(24,'Morgan Smith','Smith, Morgan'),(25,'Morgan Smith','Morgan Smith');
         INSERT INTO series VALUES(42,'L’Été Bleu','Été Bleu');
         INSERT INTO book_authors VALUES('old',23,0);
@@ -78,6 +78,16 @@ func TestMigrateCatalogAndReuseCanonicalGroups(t *testing.T) {
         AND a.name='Émile Zola' AND a.sort_name='Zola, Émile'
         AND s.name='L’Été Bleu' AND s.sort_name='Été Bleu'`, imported).Scan(&matches); err != nil || matches != 1 {
 		t.Fatalf("new import with canonical groups: matches %d, error %v", matches, err)
+	}
+
+	// Case folding can produce decomposed characters even from NFC input.
+	m.Authors = []metadata.SortableName{{Name: "ΜΑΪ\u0301Α"}}
+	if err = db.AddBook(ctx, m, File{Format: "EPUB", Path: "greek/book.epub", Size: 42}, strings.Repeat("f", 64)); err != nil {
+		t.Fatal(err)
+	}
+	groups, err := db.Suggestions(ctx, "authors", "ΜΑΪ\u0301Α")
+	if err != nil || len(groups) != 1 || groups[0].ID != 26 || groups[0].Count != 1 {
+		t.Fatalf("case-folded Greek name: %+v, %v", groups, err)
 	}
 
 	// A shared display name alone cannot distinguish two real people.

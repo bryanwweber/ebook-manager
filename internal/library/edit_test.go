@@ -206,3 +206,33 @@ func TestSuggestionLimit(t *testing.T) {
 		t.Fatal(list, err)
 	}
 }
+
+func TestPreviewPreservesLegacyValues(t *testing.T) {
+	db, id := editCatalog(t)
+	ctx := t.Context()
+	if _, err := db.Exec(`
+		UPDATE authors SET name=' A & B ',sort_name='  A & B' WHERE name='A & B';
+		UPDATE series SET sort_name='Arc, The ';
+		UPDATE books SET title=' The Island ',title_sort='Island, The ';
+		UPDATE book_series SET position=-1;`); err != nil {
+		t.Fatal(err)
+	}
+	b, err := db.Editable(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := db.PreviewEdit(ctx, id, b.Draft, "3.0")
+	if err != nil || len(p.Changed) != 0 {
+		t.Fatalf("unchanged draft: %v, %v", p.Changed, err)
+	}
+	d := b.Draft
+	d.Title = "Corrected"
+	p, err = db.PreviewEdit(ctx, id, d, "3.0")
+	if err != nil || !slices.Equal(p.Changed, []string{"title"}) || !reflect.DeepEqual(p.After, d) {
+		t.Fatalf("title-only edit: %+v, %v", p.After, err)
+	}
+	d.Series[0].Position = "-2"
+	if _, err := db.PreviewEdit(ctx, id, d, "3.0"); err == nil {
+		t.Fatal("accepted new negative position")
+	}
+}

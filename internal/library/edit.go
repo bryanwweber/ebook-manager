@@ -166,7 +166,7 @@ func previewEdit(ctx context.Context, tx *sql.Tx, id string, d EditDraft, versio
 	if version == "2.0" && len(d.Series) > 1 {
 		return EditPreview{}, &FieldError{"series", "EPUB 2 supports one series in this editor"}
 	}
-	if err := checkName("title", &d.Title, &d.TitleSort); err != nil {
+	if err := checkName("title", &d.Title, &d.TitleSort, metadata.SortableName{Name: b.Draft.Title, Sort: b.Draft.TitleSort}); err != nil {
 		return EditPreview{}, err
 	}
 
@@ -186,10 +186,15 @@ func previewEdit(ctx context.Context, tx *sql.Tx, id string, d EditDraft, versio
 			return EditPreview{}, err
 		}
 		pos, ok := decimalPosition(s.Position)
-		if !ok {
-			return EditPreview{}, &FieldError{fmt.Sprintf("series[%d].position", i), "enter a nonnegative decimal without loss of precision"}
+		if ok {
+			s.Position = pos
+		} else {
+			// Leave an imported negative position untouched on unrelated edits.
+			magnitude, negative := strings.CutPrefix(s.Position, "-")
+			if _, valid := decimalPosition(magnitude); !negative || !valid || !slices.Contains(b.Draft.Series, *s) {
+				return EditPreview{}, &FieldError{fmt.Sprintf("series[%d].position", i), "enter a nonnegative decimal without loss of precision"}
+			}
 		}
-		s.Position = pos
 		if version == "2.0" && s.Name != s.Sort {
 			p.Warnings = append(p.Warnings, "EPUB 2 series sort is stored only in the catalog")
 		}
@@ -219,12 +224,9 @@ func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, kind string, i
 		return &FieldError{field, "group already selected"}
 	}
 	seen[g.ID] = true
-	if err := checkName(field, &g.Name, &g.Sort); err != nil {
-		return err
-	}
+	var stored metadata.SortableName
 	// kind comes only from the two literal calls in previewEdit.
 	if g.ID != 0 {
-		var stored metadata.SortableName
 		err := tx.QueryRowContext(ctx, "SELECT name,sort_name FROM "+kind+" WHERE id=?", g.ID).Scan(&stored.Name, &stored.Sort)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrEditConflict
@@ -232,6 +234,11 @@ func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, kind string, i
 		if err != nil {
 			return err
 		}
+	}
+	if err := checkName(field, &g.Name, &g.Sort, stored); err != nil {
+		return err
+	}
+	if g.ID != 0 {
 		if stored == g.SortableName {
 			g.Rename = false
 			return nil
@@ -252,17 +259,23 @@ func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, kind string, i
 	return nil
 }
 
-func checkName(field string, name, sort *string) error {
+func checkName(field string, name, sort *string, stored metadata.SortableName) error {
 	if !validXML(*name) || !validXML(*sort) {
 		return &FieldError{field, "invalid XML text"}
 	}
-	*name = strings.TrimSpace(*name)
-	*sort = strings.TrimSpace(*sort)
-	if *name == "" {
+	if strings.TrimSpace(*name) == "" {
 		return &FieldError{field, "a name is required"}
 	}
-	if *sort == "" {
-		*sort = *name
+	// Legacy imports can contain significant whitespace. Clean only fields
+	// the operator supplied or changed, preserving the other spelling exactly.
+	if *name != stored.Name {
+		*name = strings.TrimSpace(*name)
+	}
+	if *sort != stored.Sort || stored.Name == "" {
+		*sort = strings.TrimSpace(*sort)
+		if *sort == "" {
+			*sort = *name
+		}
 	}
 	return nil
 }

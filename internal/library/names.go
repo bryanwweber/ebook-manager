@@ -10,7 +10,9 @@ import (
 
 // nameKey is only for matching. Never use it as a display or sort value.
 func nameKey(s string) string {
-	return cases.Fold().String(norm.NFC.String(strings.Join(strings.Fields(s), " ")))
+	// Folding Greek vowels with accents, for example, can undo NFC.
+	spaced := strings.Join(strings.Fields(s), " ")
+	return norm.NFC.String(cases.Fold().String(norm.NFC.String(spaced)))
 }
 
 // Read first, then update: mutating a table while iterating it on the same
