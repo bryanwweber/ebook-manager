@@ -19,6 +19,9 @@ import (
 //go:embed schema.sql
 var schema string
 
+//go:embed v2.sql
+var schemaV2 string
+
 type DB struct {
 	CatalogID string
 	*sql.DB
@@ -73,12 +76,19 @@ func (db *DB) initialize() error {
 		if _, err := tx.Exec("INSERT INTO catalog (id) VALUES (?)", uuid.New().String()); err != nil {
 			return err
 		}
+		fallthrough
 	case 1:
+		if _, err := tx.Exec(schemaV2); err != nil {
+			return err
+		}
+		for _, table := range []string{"authors", "series"} {
+			if err := backfillNames(tx, table); err != nil {
+				return err
+			}
+		}
+	case 2:
 	default:
 		return fmt.Errorf("unsupported library schema version %d", version)
-	}
-	if _, err := tx.Exec("CREATE INDEX IF NOT EXISTS files_sha256 ON files(sha256)"); err != nil {
-		return err
 	}
 	if err := tx.QueryRow("SELECT id FROM catalog").Scan(&db.CatalogID); err != nil {
 		return err
@@ -102,6 +112,6 @@ func (db *DB) HasFile(ctx context.Context, path string) (bool, error) {
 
 func (db *DB) HasDigest(ctx context.Context, digest string) (bool, error) {
 	var exists bool
-	err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM files WHERE sha256=?)", digest).Scan(&exists)
+	err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM files WHERE sha256=? OR original_sha256=?)", digest, digest).Scan(&exists)
 	return exists, err
 }
