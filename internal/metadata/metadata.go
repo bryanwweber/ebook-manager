@@ -52,7 +52,7 @@ func (m *Metadata) setRating(value string) {
 func Extract(r io.ReaderAt, size int64, format string) (m Metadata, err error) {
 	switch strings.ToUpper(format) {
 	case "EPUB":
-		return epub(r, size)
+		return extractEPUB(r, size)
 	case "PDF":
 		return pdf(io.NewSectionReader(r, 0, size))
 	default:

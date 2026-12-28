@@ -4,8 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"cmp"
-	"encoding/xml"
-	"errors"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -16,36 +14,17 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/bryanwweber/ebook-manager/internal/epub"
 )
 
-type packageItem struct {
-	MediaType  string `xml:"media-type,attr"`
-	ID         string `xml:"id,attr"`
-	Href       string `xml:"href,attr"`
-	Properties string `xml:"properties,attr"`
-}
-
-type field struct {
-	XMLName  xml.Name
-	ID       string `xml:"id,attr"`
-	Text     string `xml:",chardata"`
-	Name     string `xml:"name,attr"`
-	Content  string `xml:"content,attr"`
-	Role     string `xml:"role,attr"`
-	FileAs   string `xml:"file-as,attr"`
-	Scheme   string `xml:"scheme,attr"`
-	Event    string `xml:"event,attr"`
-	Property string `xml:"property,attr"`
-	Refines  string `xml:"refines,attr"`
-}
-
-func epub(r io.ReaderAt, size int64) (Metadata, error) {
+func extractEPUB(r io.ReaderAt, size int64) (Metadata, error) {
 	var m Metadata
 	z, err := zip.NewReader(r, size)
 	if err != nil {
 		return m, err
 	}
-	pkg, err := readPackage(z)
+	pkg, err := epub.ReadPackage(z)
 	if err != nil {
 		return m, err
 	}
@@ -61,60 +40,9 @@ func epub(r io.ReaderAt, size int64) (Metadata, error) {
 	return m, nil
 }
 
-type epubPackage struct {
-	XMLName  xml.Name `xml:"package"`
-	Path     string   `xml:"-"`
-	Metadata struct {
-		Fields []field `xml:",any"`
-	} `xml:"metadata"`
-	Items []packageItem `xml:"manifest>item"`
-	Spine []struct {
-		IDRef string `xml:"idref,attr"`
-	} `xml:"spine>itemref"`
-}
-
-func readPackage(z *zip.Reader) (epubPackage, error) {
-	var pkg epubPackage
-	var index struct {
-		XMLName xml.Name `xml:"container"`
-		Roots   []struct {
-			Path string `xml:"full-path,attr"`
-		} `xml:"rootfiles>rootfile"`
-	}
-	if err := readXML(z, "META-INF/container.xml", &index); err != nil {
-		return pkg, err
-	}
-	if len(index.Roots) == 0 {
-		return pkg, errors.New("missing EPUB rootfile")
-	}
-	opf := index.Roots[0].Path
-	if err := readXML(z, opf, &pkg); err != nil {
-		return pkg, err
-	}
-	pkg.Path = opf
-	return pkg, nil
-}
-
-func readXML(z *zip.Reader, name string, out any) error {
-	data, err := xmlBytes(z, name)
-	if err != nil {
-		return err
-	}
-	return xml.Unmarshal(data, out)
-}
-
-func xmlBytes(z *zip.Reader, name string) ([]byte, error) {
-	f, err := z.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return readLimited(f, maxXML)
-}
-
 // EPUB 3 refines an element by ID, often after the element it describes.
 // EPUB 2 stores the same information in attributes or named meta elements.
-func (m *Metadata) readFields(fields []field) string {
+func (m *Metadata) readFields(fields []epub.Field) string {
 	named := map[string]string{}
 	refs := map[string]map[string]string{}
 	for _, f := range fields {

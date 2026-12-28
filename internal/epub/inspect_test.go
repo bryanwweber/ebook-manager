@@ -1,4 +1,4 @@
-package metadata
+package epub
 
 import (
 	"archive/zip"
@@ -50,11 +50,11 @@ func inspectionFixture(t *testing.T, index, opf string, extra ...string) []byte 
 	return b.Bytes()
 }
 
-func TestInspectEPUB(t *testing.T) {
+func TestInspect(t *testing.T) {
 	for _, version := range []string{"2.0", "3.0"} {
 		src := inspectionFixture(t, container, strings.Replace(packageXML, "3.0", version, 1))
-		info, err := InspectEPUB(bytes.NewReader(src), int64(len(src)))
-		if err != nil || info != (EPUBInfo{"OPS/text.opf", version, "urn:uuid:example"}) {
+		info, err := Inspect(bytes.NewReader(src), int64(len(src)))
+		if err != nil || info != (Info{"OPS/text.opf", version, "urn:uuid:example"}) {
 			t.Fatal(info, err)
 		}
 		z, err := zip.NewReader(bytes.NewReader(src), int64(len(src)))
@@ -81,10 +81,10 @@ func TestInspectionRestrictionsDoNotChangeImports(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, size := bytes.NewReader(src), int64(len(src))
-			if err := ValidateEPUB(t.Context(), r, size); err != nil {
+			if err := Validate(t.Context(), r, size); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := InspectEPUB(r, size); err == nil {
+			if _, err := Inspect(r, size); err == nil {
 				t.Fatal("accepted for editing")
 			}
 		})
@@ -110,7 +110,7 @@ func TestInspectRejectsUnsafePackage(t *testing.T) {
 		"oversize XML":        change("keep me", strings.Repeat("x", maxXML)),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := InspectEPUB(bytes.NewReader(src), int64(len(src))); err == nil || strings.Contains(err.Error(), "private-content") {
+			if _, err := Inspect(bytes.NewReader(src), int64(len(src))); err == nil || strings.Contains(err.Error(), "private-content") {
 				t.Fatal(err)
 			}
 		})
@@ -120,10 +120,10 @@ func TestInspectRejectsUnsafePackage(t *testing.T) {
 func TestInspectionDoesNotReplaceFullValidation(t *testing.T) {
 	src := bytes.Replace(inspectionFixture(t, container, packageXML), []byte("Chapter"), []byte("Damaged"), 1)
 	r, size := bytes.NewReader(src), int64(len(src))
-	if _, err := InspectEPUB(r, size); err != nil {
+	if _, err := Inspect(r, size); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidateEPUB(t.Context(), r, size); err == nil {
+	if err := Validate(t.Context(), r, size); err == nil {
 		t.Fatal("missed corrupt chapter")
 	}
 }

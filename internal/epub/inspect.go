@@ -1,4 +1,4 @@
-package metadata
+package epub
 
 import (
 	"archive/zip"
@@ -15,33 +15,33 @@ const (
 	dcNS        = "http://purl.org/dc/elements/1.1/"
 )
 
-// EPUBInfo identifies the package without normalizing the publication identifier.
-type EPUBInfo struct {
+// Info identifies the package without normalizing the publication identifier.
+type Info struct {
 	PackagePath, Version, Identifier string
 }
 
-// InspectEPUB checks whether the editor can address one package safely.
+// Inspect checks whether the editor can address one package safely.
 // It does not validate individual edits or read chapter and image payloads.
-// Call ValidateEPUB before publishing a replacement.
-func InspectEPUB(r io.ReaderAt, size int64) (EPUBInfo, error) {
-	if size <= 0 || size > MaxEPUBSize {
-		return EPUBInfo{}, errInvalidEPUB
+// Call Validate before publishing a replacement.
+func Inspect(r io.ReaderAt, size int64) (Info, error) {
+	if size <= 0 || size > MaxSize {
+		return Info{}, errInvalidEPUB
 	}
 	z, err := zip.NewReader(r, size)
 	if err != nil {
-		return EPUBInfo{}, errInvalidEPUB
+		return Info{}, errInvalidEPUB
 	}
 	p, err := inspectPackage(z)
 	if err != nil {
-		return EPUBInfo{}, err
+		return Info{}, err
 	}
-	return p.EPUBInfo, nil
+	return p.Info, nil
 }
 
 // Keep the original elements for targeted edits. The catalog extractor
 // intentionally flattens refinements and drops unfamiliar XML.
 type packageDocument struct {
-	EPUBInfo
+	Info
 	doc      *etree.Document
 	metadata *etree.Element
 	ids      map[string]*etree.Element
@@ -101,7 +101,7 @@ func inspectPackage(z *zip.Reader) (*packageDocument, error) {
 	}
 	fields := onlyChild(root, opfNS, "metadata")
 	if fields == nil {
-		return nil, errors.New("editing requires exactly one package metadata element")
+		return nil, errors.New("editing requires exactly one package epub element")
 	}
 	id := ids[attribute(root, "unique-identifier")]
 	if id == nil || id.Parent() != fields || id.Tag != "identifier" || id.NamespaceURI() != dcNS {
@@ -122,7 +122,7 @@ func inspectPackage(z *zip.Reader) (*packageDocument, error) {
 		return nil, errors.New("empty EPUB publication identifier")
 	}
 	return &packageDocument{
-		EPUBInfo: EPUBInfo{PackagePath: path, Version: version, Identifier: identifier.String()},
+		Info:     Info{PackagePath: path, Version: version, Identifier: identifier.String()},
 		doc:      doc,
 		metadata: fields,
 		ids:      ids,

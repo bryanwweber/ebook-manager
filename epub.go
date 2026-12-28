@@ -10,12 +10,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/bryanwweber/ebook-manager/internal/metadata"
+	"github.com/bryanwweber/ebook-manager/internal/epub"
 )
 
 // Return false when the source needs another observation before processing.
 func (i *inbox) importEPUB(ctx context.Context, dir *os.Root, name string, previous observation) (bool, error) {
-	if previous.info.Size() > metadata.MaxEPUBSize {
+	if previous.info.Size() > epub.MaxSize {
 		return true, errors.New("EPUB exceeds size limit")
 	}
 	src, err := dir.Open(name)
@@ -64,7 +64,7 @@ func (i *inbox) importEPUB(ctx context.Context, dir *os.Root, name string, previ
 		return true, err
 	}
 	defer staged.Close()
-	if err := metadata.ValidateEPUB(ctx, staged, size); err != nil {
+	if err := epub.Validate(ctx, staged, size); err != nil {
 		return true, err
 	}
 	if err := os.Rename(work, dest); err != nil {
