@@ -7,6 +7,7 @@ import (
 	"hash/crc32"
 	"io"
 	"os"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -87,6 +88,20 @@ func (p *packageDocument) writeArchive(ctx context.Context, src *zip.Reader, dst
 	for _, f := range src.File {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		// Replaced entries won't be covered by the output CRC pass.
+		if (f.Name == "mimetype" || f.Name == p.PackagePath) && f.CRC32 == 0 && !validPayload(f) {
+			return errInvalidEPUB
+		}
+		// An empty directory may have a nonempty deflate stream. Copy
+		// cannot write those bytes to a ZIP directory.
+		if strings.HasSuffix(f.Name, "/") && f.CompressedSize64 != 0 && f.UncompressedSize64 == 0 {
+			h := f.FileHeader
+			h.Modified = time.Time{}
+			if _, err := w.CreateHeader(&h); err != nil {
+				return err
+			}
+			continue
 		}
 		switch f.Name {
 		case "mimetype":

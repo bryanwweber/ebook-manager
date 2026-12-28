@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"net/url"
@@ -38,17 +39,28 @@ func checkPayloads(ctx context.Context, z *zip.Reader) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		in, err := f.Open()
-		if err != nil {
-			return errInvalidEPUB
-		}
-		_, err = io.Copy(io.Discard, in)
-		in.Close()
-		if err != nil {
+		if !validPayload(f) {
 			return errInvalidEPUB
 		}
 	}
 	return ctx.Err()
+}
+
+func validPayload(f *zip.File) bool {
+	in, err := f.Open()
+	if err != nil {
+		return false
+	}
+	defer in.Close()
+	// archive/zip may treat a zero CRC as absent. Check it explicitly
+	// without hashing ordinary files twice.
+	if f.CRC32 == 0 && f.UncompressedSize64 != 0 {
+		sum := crc32.NewIEEE()
+		_, err := io.Copy(sum, in)
+		return err == nil && sum.Sum32() == 0
+	}
+	_, err = io.Copy(io.Discard, in)
+	return err == nil
 }
 
 // checkStructure checks the archive and reading order without inflating all

@@ -82,6 +82,8 @@ func TestAddTitleSort(t *testing.T) {
 
 func TestRejectAmbiguousTitle(t *testing.T) {
 	for _, fields := range []string{
+		`<title>Legacy</title>`,
+		`<d:title>A</d:title><meta name="calibre:title_sort" content="Legacy"/>`,
 		`<d:title>A</d:title><d:title>B</d:title>`,
 		`<d:title id="a">A</d:title><d:title id="b">B</d:title>
 		<p:meta property="title-type" refines="#a">main</p:meta>

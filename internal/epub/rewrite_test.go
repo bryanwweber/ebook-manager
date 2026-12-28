@@ -1,6 +1,7 @@
 package epub
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
@@ -64,6 +65,7 @@ func TestRewriteRejectsUnsafeBooks(t *testing.T) {
 		"signed":              inspectionFixture(t, container, packageXML, "META-INF/signatures.xml"),
 		"duplicate timestamp": inspectionFixture(t, container, strings.Replace(packageXML, "</p:metadata>", date+date+"</p:metadata>", 1)),
 		"corrupt chapter":     bytes.Replace(src, []byte("Chapter"), []byte("Damaged"), 1),
+		"attribute newline":   inspectionFixture(t, container, strings.Replace(packageXML, `id="custom"`, "id=\"custom\" note=\"a\nb\"", 1)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := Rewrite(t.Context(), bytes.NewReader(data), int64(len(data)), stagingFile(t), Edit{Title: "New"}); err == nil {
@@ -74,6 +76,47 @@ func TestRewriteRejectsUnsafeBooks(t *testing.T) {
 	for _, edit := range []Edit{{}, {Title: "Bad\x00"}, {Title: "New", TitleSort: "\xff"}, {Title: strings.Repeat("&", maxXML/4)}} {
 		if err := Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), stagingFile(t), edit); err == nil {
 			t.Fatal("accepted invalid or oversized metadata")
+		}
+	}
+}
+
+func TestRewriteRawEntries(t *testing.T) {
+	src := inspectionFixture(t, container, packageXML)
+	z, err := zip.NewReader(bytes.NewReader(src), int64(len(src)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []bool{false, true} {
+		var buf bytes.Buffer
+		w := zip.NewWriter(&buf)
+		for _, f := range z.File {
+			if err := w.Copy(f); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h := zip.FileHeader{Name: "D!R!", Method: zip.Store, CompressedSize64: 2, UncompressedSize64: 2}
+		if dir {
+			h.Method, h.UncompressedSize64 = zip.Deflate, 0
+		}
+		entry, err := w.CreateRaw(&h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// An empty deflate stream, or two stored bytes with a bad zero CRC.
+		if _, err := entry.Write([]byte{3, 0}); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		data := buf.Bytes()
+		if dir {
+			// archive/zip refuses to write compressed directory payloads.
+			data = bytes.ReplaceAll(data, []byte("D!R!"), []byte("OPS/"))
+		}
+		err = Rewrite(t.Context(), bytes.NewReader(data), int64(len(data)), stagingFile(t), Edit{Title: "New"})
+		if (err == nil) != dir {
+			t.Fatalf("directory %t: %v", dir, err)
 		}
 	}
 }

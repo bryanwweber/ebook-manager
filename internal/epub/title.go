@@ -24,6 +24,11 @@ func (p *packageDocument) setTitle(value, sort string) error {
 	sorts := make(map[string]*etree.Element)
 	reserved := make(map[string]bool)
 	for _, e := range p.metadata.ChildElements() {
+		// The importer also accepts legacy unqualified fields. Do not
+		// leave one behind that could override the edited title or sort.
+		if (e.Tag == "title" || e.Tag == "meta") && e.NamespaceURI() == "" {
+			return errAmbiguousTitle
+		}
 		// An existing refinement must never become attached to a newly named title.
 		id, local := strings.CutPrefix(attribute(e, "refines"), "#")
 		if local {
