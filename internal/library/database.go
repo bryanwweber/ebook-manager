@@ -81,8 +81,8 @@ func (db *DB) initialize() error {
 		if _, err := tx.Exec(schemaV2); err != nil {
 			return err
 		}
-		for _, table := range []string{"authors", "series"} {
-			if err := backfillNames(tx, table); err != nil {
+		for _, q := range []groupQueries{authorQueries, seriesQueries} {
+			if err := q.backfillNames(tx); err != nil {
 				return err
 			}
 		}

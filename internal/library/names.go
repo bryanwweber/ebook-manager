@@ -15,10 +15,36 @@ func nameKey(s string) string {
 	return norm.NFC.String(cases.Fold().String(norm.NFC.String(spaced)))
 }
 
+// SQLite parameters bind values, not table names. Select a complete set
+// of fixed statements for each kind of group.
+type groupQueries struct {
+	kind, byID, duplicate, match, insert, allNames, setKey string
+}
+
+var authorQueries = groupQueries{
+	kind:      "authors",
+	byID:      "SELECT name,sort_name FROM authors WHERE id=?",
+	duplicate: "SELECT EXISTS(SELECT 1 FROM authors WHERE name_key=? AND id<>?)",
+	match:     "SELECT count(*),coalesce(min(id),0) FROM authors WHERE name_key=?",
+	insert:    "INSERT INTO authors(name,sort_name,name_key) VALUES(?,?,?)",
+	allNames:  "SELECT id,name FROM authors",
+	setKey:    "UPDATE authors SET name_key=? WHERE id=?",
+}
+
+var seriesQueries = groupQueries{
+	kind:      "series",
+	byID:      "SELECT name,sort_name FROM series WHERE id=?",
+	duplicate: "SELECT EXISTS(SELECT 1 FROM series WHERE name_key=? AND id<>?)",
+	match:     "SELECT count(*),coalesce(min(id),0) FROM series WHERE name_key=?",
+	insert:    "INSERT INTO series(name,sort_name,name_key) VALUES(?,?,?)",
+	allNames:  "SELECT id,name FROM series",
+	setKey:    "UPDATE series SET name_key=? WHERE id=?",
+}
+
 // Read first, then update: mutating a table while iterating it on the same
-// SQLite connection can skip or repeat rows. Table is a migration constant.
-func backfillNames(tx *sql.Tx, table string) error {
-	rows, err := tx.Query("SELECT id,name FROM " + table)
+// SQLite connection can skip or repeat rows.
+func (q groupQueries) backfillNames(tx *sql.Tx) error {
+	rows, err := tx.Query(q.allNames)
 	if err != nil {
 		return err
 	}
@@ -35,7 +61,7 @@ func backfillNames(tx *sql.Tx, table string) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	update, err := tx.Prepare("UPDATE " + table + " SET name_key=? WHERE id=?")
+	update, err := tx.Prepare(q.setKey)
 	if err != nil {
 		return err
 	}

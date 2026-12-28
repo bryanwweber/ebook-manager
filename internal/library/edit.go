@@ -175,14 +175,14 @@ func previewEdit(ctx context.Context, tx *sql.Tx, id string, d EditDraft, versio
 	p := EditPreview{Before: b}
 	seen := make(map[int64]bool)
 	for i := range d.Authors {
-		if err := p.checkGroup(ctx, tx, "authors", i, &d.Authors[i], b.AuthorUses, seen); err != nil {
+		if err := p.checkGroup(ctx, tx, authorQueries, i, &d.Authors[i], b.AuthorUses, seen); err != nil {
 			return EditPreview{}, err
 		}
 	}
 	clear(seen)
 	for i := range d.Series {
 		s := &d.Series[i]
-		if err := p.checkGroup(ctx, tx, "series", i, &s.Selection, b.SeriesUses, seen); err != nil {
+		if err := p.checkGroup(ctx, tx, seriesQueries, i, &s.Selection, b.SeriesUses, seen); err != nil {
 			return EditPreview{}, err
 		}
 		pos, ok := decimalPosition(s.Position)
@@ -215,8 +215,8 @@ func previewEdit(ctx context.Context, tx *sql.Tx, id string, d EditDraft, versio
 	return p, nil
 }
 
-func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, kind string, index int, g *Selection, uses map[int64]int, seen map[int64]bool) error {
-	field := fmt.Sprintf("%s[%d]", kind, index)
+func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, q groupQueries, index int, g *Selection, uses map[int64]int, seen map[int64]bool) error {
+	field := fmt.Sprintf("%s[%d]", q.kind, index)
 	if g.ID < 0 || (g.ID == 0 && g.Rename) {
 		return &FieldError{field, "invalid group reference"}
 	}
@@ -225,9 +225,8 @@ func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, kind string, i
 	}
 	seen[g.ID] = true
 	var stored metadata.SortableName
-	// kind comes only from the two literal calls in previewEdit.
 	if g.ID != 0 {
-		err := tx.QueryRowContext(ctx, "SELECT name,sort_name FROM "+kind+" WHERE id=?", g.ID).Scan(&stored.Name, &stored.Sort)
+		err := tx.QueryRowContext(ctx, q.byID, g.ID).Scan(&stored.Name, &stored.Sort)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrEditConflict
 		}
@@ -250,7 +249,7 @@ func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, kind string, i
 		p.Warnings = append(p.Warnings, field+": create new group")
 	}
 	var exists bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM "+kind+" WHERE name_key=? AND id<>?)", nameKey(g.Name), g.ID).Scan(&exists); err != nil {
+	if err := tx.QueryRowContext(ctx, q.duplicate, nameKey(g.Name), g.ID).Scan(&exists); err != nil {
 		return err
 	}
 	if exists {

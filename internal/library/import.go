@@ -63,7 +63,7 @@ func (db *DB) AddBook(ctx context.Context, m metadata.Metadata, f File, digest s
 		return err
 	}
 	for position, author := range m.Authors {
-		key, err := namedID(ctx, tx, "authors", author)
+		key, err := authorQueries.namedID(ctx, tx, author)
 		if err != nil {
 			return err
 		}
@@ -73,7 +73,7 @@ func (db *DB) AddBook(ctx context.Context, m metadata.Metadata, f File, digest s
 		}
 	}
 	for _, series := range m.Series {
-		key, err := namedID(ctx, tx, "series", series.SortableName)
+		key, err := seriesQueries.namedID(ctx, tx, series.SortableName)
 		if err != nil {
 			return err
 		}
@@ -100,22 +100,21 @@ func (db *DB) AddBook(ctx context.Context, m metadata.Metadata, f File, digest s
 }
 
 // Reuse existing names without replacing their curated sort values.
-// Table is always one of the two literal names above.
-func namedID(ctx context.Context, tx *sql.Tx, table string, name metadata.SortableName) (int64, error) {
+func (q groupQueries) namedID(ctx context.Context, tx *sql.Tx, name metadata.SortableName) (int64, error) {
 	key := nameKey(name.Name)
 	var id int64
 	var count int
-	err := tx.QueryRowContext(ctx, "SELECT count(*),coalesce(min(id),0) FROM "+table+" WHERE name_key=?", key).Scan(&count, &id)
+	err := tx.QueryRowContext(ctx, q.match, key).Scan(&count, &id)
 	if err != nil || count == 1 {
 		return id, err
 	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO "+table+"(name,sort_name,name_key) VALUES(?,?,?)", name.Name, cmp.Or(name.Sort, name.Name), key)
+	res, err := tx.ExecContext(ctx, q.insert, name.Name, cmp.Or(name.Sort, name.Name), key)
 	if err != nil {
 		return 0, err
 	}
 	id, err = res.LastInsertId()
 	if err == nil && count > 1 {
-		slog.Warn("Ambiguous imported name, review separate group", "kind", table, "id", id)
+		slog.Warn("Ambiguous imported name, review separate group", "kind", q.kind, "id", id)
 	}
 	return id, err
 }
