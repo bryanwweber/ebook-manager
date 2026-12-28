@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
+	"github.com/bryanwweber/ebook-manager/internal/epub"
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
@@ -259,7 +259,7 @@ func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, q groupQueries
 }
 
 func checkName(field string, name, sort *string, stored metadata.SortableName) error {
-	if !validXML(*name) || !validXML(*sort) {
+	if !epub.ValidText(*name) || !epub.ValidText(*sort) {
 		return &FieldError{field, "invalid XML text"}
 	}
 	if strings.TrimSpace(*name) == "" {
@@ -277,18 +277,6 @@ func checkName(field string, name, sort *string, stored metadata.SortableName) e
 		}
 	}
 	return nil
-}
-
-func validXML(s string) bool {
-	if !utf8.ValidString(s) {
-		return false
-	}
-	for _, r := range s {
-		if (r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0xfffe || r == 0xffff {
-			return false
-		}
-	}
-	return true
 }
 
 // SQLite stores positions as REAL. Reject input that changes when rendered

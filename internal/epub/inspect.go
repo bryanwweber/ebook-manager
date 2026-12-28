@@ -24,18 +24,23 @@ type Info struct {
 // It does not validate individual edits or read chapter and image payloads.
 // Call Validate before publishing a replacement.
 func Inspect(r io.ReaderAt, size int64) (Info, error) {
-	if size <= 0 || size > MaxSize {
-		return Info{}, errInvalidEPUB
-	}
-	z, err := zip.NewReader(r, size)
-	if err != nil {
-		return Info{}, errInvalidEPUB
-	}
-	p, err := inspectPackage(z)
+	_, p, err := openPackage(r, size)
 	if err != nil {
 		return Info{}, err
 	}
 	return p.Info, nil
+}
+
+func openPackage(r io.ReaderAt, size int64) (*zip.Reader, *packageDocument, error) {
+	if size <= 0 || size > MaxSize {
+		return nil, nil, errInvalidEPUB
+	}
+	z, err := zip.NewReader(r, size)
+	if err != nil {
+		return nil, nil, errInvalidEPUB
+	}
+	p, err := inspectPackage(z)
+	return z, p, err
 }
 
 // Keep the original elements for targeted edits. The catalog extractor

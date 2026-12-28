@@ -29,6 +29,10 @@ func Validate(ctx context.Context, r io.ReaderAt, size int64) error {
 	if err := checkStructure(z); err != nil {
 		return err
 	}
+	return checkPayloads(ctx, z)
+}
+
+func checkPayloads(ctx context.Context, z *zip.Reader) error {
 	// Read to EOF to check decompression and CRC even for non-metadata files.
 	for _, f := range z.File {
 		if err := ctx.Err(); err != nil {
@@ -44,7 +48,7 @@ func Validate(ctx context.Context, r io.ReaderAt, size int64) error {
 			return errInvalidEPUB
 		}
 	}
-	return nil
+	return ctx.Err()
 }
 
 // checkStructure checks the archive and reading order without inflating all

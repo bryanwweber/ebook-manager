@@ -1,4 +1,4 @@
-// Package epub reads and validates EPUB archives. It works on book data
+// Package epub reads, validates and rewrites EPUB archives. It works on book data
 // independently of catalog storage, display conventions and file publication.
 package epub
 
