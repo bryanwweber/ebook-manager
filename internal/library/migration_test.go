@@ -110,3 +110,35 @@ func TestMigrateCatalogAndReuseCanonicalGroups(t *testing.T) {
 		}
 	}
 }
+
+func TestFailedMigrationKeepsVersionOne(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "library.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	// Cause a failure after the files table would have been replaced.
+	if _, err := old.Exec(schema + `
+		INSERT INTO catalog VALUES(1,'existing');
+		INSERT INTO books(id,title,title_sort,date_added,last_modified)
+			VALUES ('book','Book','Book','2025-01-01T00:00:00Z','2025-01-01T00:00:00Z');
+		INSERT INTO files VALUES('file','book','EPUB','a/book.epub',23,hex(zeroblob(32)));
+		CREATE TABLE pending_epub_edits (other TEXT);`); err != nil {
+		t.Fatal(err)
+	}
+	if db, err := Open(path, dir); err == nil {
+		db.Close()
+		t.Fatal("expected migration to fail")
+	}
+	var version, newColumns, files int
+	if err := old.QueryRow(`SELECT (SELECT user_version FROM pragma_user_version),
+		(SELECT count(*) FROM pragma_table_info('files') WHERE name='original_sha256'),
+		(SELECT count(*) FROM files WHERE id='file' AND relative_path='a/book.epub')`).Scan(&version, &newColumns, &files); err != nil {
+		t.Fatal(err)
+	}
+	if version != 1 || newColumns != 0 || files != 1 {
+		t.Fatalf("partial migration: version %d, new columns %d, files %d", version, newColumns, files)
+	}
+}

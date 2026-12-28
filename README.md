@@ -87,6 +87,19 @@ when creating a library. It stays with the database across restarts and domain c
 Back up the complete volume with the service stopped to keep the catalog,
 files, covers and receipts together.
 
+### Catalog upgrade
+
+On first startup with a version 1 catalog, the service upgrades SQLite to
+version 2 in a single transaction. Back up the stopped service before
+upgrading. Older releases cannot open a version 2 catalog. To roll back,
+restore the matching backup with the service stopped.
+
+The upgrade preserves book IDs, files and existing groups. New imports
+reuse an author or series when exactly one name matches after Unicode
+normalization, case folding and whitespace cleanup. The existing spelling
+and sort name take precedence. If multiple groups match, the importer
+creates a separate group and logs its ID for review.
+
 ## Import EPUBs directly
 
 Drop a DRM-free `.epub` into the top level of the inbox. Direct imports work
