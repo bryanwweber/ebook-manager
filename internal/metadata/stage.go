@@ -78,7 +78,7 @@ func matchesEdit(before, after epubMetadata, version string, edit epub.Edit) boo
 			key := cmp.Or(s.Original, s.Name)
 			original := remaining[key]
 			delete(remaining, key)
-			if original != "" {
+			if !s.ExactPosition && original != "" {
 				// A draft loaded from the catalog carries the normalized number.
 				if n, err := strconv.ParseFloat(original, 64); err == nil && strconv.FormatFloat(n, 'f', -1, 64) == position {
 					position = original

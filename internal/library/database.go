@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sync"
 	"uuid"
 
 	"modernc.org/sqlite"
@@ -25,7 +26,8 @@ var schemaV2 string
 type DB struct {
 	CatalogID string
 	*sql.DB
-	covers string
+	covers      string
+	publication sync.RWMutex
 }
 
 func Open(database, covers string) (*DB, error) {
@@ -101,15 +103,6 @@ func (db *DB) initialize() error {
 		return err
 	}
 	return tx.Commit()
-}
-
-func (db *DB) Download(ctx context.Context, id string) (File, string, error) {
-	var f File
-	var title string
-	err := db.QueryRowContext(ctx, `SELECT f.id,f.format,f.relative_path,f.size_bytes,b.title
-        FROM files f JOIN books b ON b.id=f.book_id WHERE f.id=?
-        AND NOT EXISTS (SELECT 1 FROM pending_epub_edits WHERE file_id=f.id)`, id).Scan(&f.ID, &f.Format, &f.Path, &f.Size, &title)
-	return f, title, err
 }
 
 func (db *DB) HasFile(ctx context.Context, path string) (bool, error) {

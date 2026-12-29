@@ -11,8 +11,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
-	"strings"
 	"uuid"
 
 	"github.com/bryanwweber/ebook-manager/internal/epub"
@@ -52,14 +50,12 @@ func (db *DB) finishEPUBEdit(ctx context.Context, root *os.Root, operation strin
 	if err != nil || id == (uuid.UUID{}) || id.String() != operation {
 		return errors.New("invalid operation ID")
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+	// The unique pending row excludes another edit of this file. Do not
+	// hold a SQLite read transaction across hashing and then upgrade it
+	// to a writer while an unrelated import may be committing.
 	var name string
 	var old, next fileVersion
-	err = tx.QueryRowContext(ctx, `SELECT p.relative_path,p.previous_sha256,p.previous_size,
+	err = db.QueryRowContext(ctx, `SELECT p.relative_path,p.previous_sha256,p.previous_size,
 		p.replacement_sha256,p.replacement_size FROM pending_epub_edits p
 		JOIN files f ON f.id=p.file_id AND f.book_id=p.book_id
 		JOIN books b ON b.id=p.book_id
@@ -73,21 +69,8 @@ func (db *DB) finishEPUBEdit(ctx context.Context, root *os.Root, operation strin
 	if err != nil {
 		return err
 	}
-	// Reject separators that would change a catalog component on this OS.
-	if _, err := filepath.Localize(name); err != nil || !strings.EqualFold(path.Ext(name), ".epub") {
-		return errors.New("invalid EPUB path")
-	}
-	for part := name; part != "."; part = path.Dir(part) {
-		if strings.HasPrefix(path.Base(part), ".") {
-			return errors.New("hidden EPUB path")
-		}
-		info, err := root.Lstat(part)
-		if err != nil {
-			return err
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			return errors.New("symlink in EPUB path")
-		}
+	if _, err := checkBookPath(root, name, ".epub"); err != nil {
+		return err
 	}
 	dir, err := root.OpenRoot(path.Dir(name))
 	if err != nil {
@@ -97,7 +80,7 @@ func (db *DB) finishEPUBEdit(ctx context.Context, root *os.Root, operation strin
 	if err := installEPUB(dir, path.Base(name), stageName(id), old, next); err != nil {
 		return fmt.Errorf("install %q: %w", name, err)
 	}
-	result, err := tx.ExecContext(ctx, "DELETE FROM pending_epub_edits WHERE operation_id=?", operation)
+	result, err := db.ExecContext(ctx, "DELETE FROM pending_epub_edits WHERE operation_id=?", operation)
 	if err != nil {
 		return err
 	}
@@ -106,7 +89,7 @@ func (db *DB) finishEPUBEdit(ctx context.Context, root *os.Root, operation strin
 	} else if n != 1 {
 		return errors.New("pending edit was not cleared")
 	}
-	return tx.Commit()
+	return nil
 }
 
 func installEPUB(dir *os.Root, target, stage string, old, next fileVersion) error {
@@ -135,6 +118,10 @@ func installEPUB(dir *os.Root, target, stage string, old, next fileVersion) erro
 		return errors.New("current EPUB does not match either journal digest and size")
 	}
 	// Repeat the sync after an interrupted rename before clearing the row.
+	return syncDirectory(dir)
+}
+
+func syncDirectory(dir *os.Root) error {
 	parent, err := dir.Open(".")
 	if err != nil {
 		return err

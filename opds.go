@@ -5,7 +5,6 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"io/fs"
 	"mime"
 	"net/http"
 	"net/url"
@@ -211,7 +210,7 @@ func routes(root *os.Root, db *library.DB) http.Handler {
 			http.Error(w, "Invalid book ID", http.StatusUnprocessableEntity)
 			return
 		}
-		found, title, err := db.Download(r.Context(), id.String())
+		file, title, digest, err := db.OpenDownload(r.Context(), root, id.String())
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
@@ -220,37 +219,17 @@ func routes(root *os.Root, db *library.DB) http.Handler {
 			http.Error(w, "Cannot read library", 500)
 			return
 		}
-		ext := "." + strings.ToLower(found.Format)
-		if !fs.ValidPath(found.Path) || !strings.EqualFold(path.Ext(found.Path), ext) || mediaTypes[ext] == "" {
-			http.NotFound(w, r)
-			return
-		}
-		var original fs.FileInfo
-		for part := found.Path; part != "."; part = path.Dir(part) {
-			info, err := root.Lstat(part)
-			if err != nil || strings.HasPrefix(path.Base(part), ".") || info.Mode()&os.ModeSymlink != 0 || (part == found.Path && !info.Mode().IsRegular()) {
-				http.NotFound(w, r)
-				return
-			}
-			if part == found.Path {
-				original = info
-			}
-		}
-		file, err := root.Open(found.Path)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
 		defer file.Close()
-		info, err := file.Stat()
-		if err != nil || !os.SameFile(original, info) || info.Size() != found.Size {
+		ext := strings.ToLower(path.Ext(file.Name()))
+		if mediaTypes[ext] == "" {
 			http.NotFound(w, r)
 			return
 		}
+		w.Header().Set("ETag", strconv.Quote(digest))
 		name := strings.NewReplacer("/", "_", "\\", "_").Replace(title) + ext
 		w.Header().Set("Content-Type", mediaTypes[ext])
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
-		http.ServeContent(w, r, name, info.ModTime(), file)
+		http.ServeContent(w, r, name, time.Time{}, file)
 	})
 	return mux
 }
