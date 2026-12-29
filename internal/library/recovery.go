@@ -50,14 +50,12 @@ func (db *DB) finishEPUBEdit(ctx context.Context, root *os.Root, operation strin
 	if err != nil || id == (uuid.UUID{}) || id.String() != operation {
 		return errors.New("invalid operation ID")
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+	// The unique pending row excludes another edit of this file. Do not
+	// hold a SQLite read transaction across hashing and then upgrade it
+	// to a writer while an unrelated import may be committing.
 	var name string
 	var old, next fileVersion
-	err = tx.QueryRowContext(ctx, `SELECT p.relative_path,p.previous_sha256,p.previous_size,
+	err = db.QueryRowContext(ctx, `SELECT p.relative_path,p.previous_sha256,p.previous_size,
 		p.replacement_sha256,p.replacement_size FROM pending_epub_edits p
 		JOIN files f ON f.id=p.file_id AND f.book_id=p.book_id
 		JOIN books b ON b.id=p.book_id
@@ -82,7 +80,7 @@ func (db *DB) finishEPUBEdit(ctx context.Context, root *os.Root, operation strin
 	if err := installEPUB(dir, path.Base(name), stageName(id), old, next); err != nil {
 		return fmt.Errorf("install %q: %w", name, err)
 	}
-	result, err := tx.ExecContext(ctx, "DELETE FROM pending_epub_edits WHERE operation_id=?", operation)
+	result, err := db.ExecContext(ctx, "DELETE FROM pending_epub_edits WHERE operation_id=?", operation)
 	if err != nil {
 		return err
 	}
@@ -91,7 +89,7 @@ func (db *DB) finishEPUBEdit(ctx context.Context, root *os.Root, operation strin
 	} else if n != 1 {
 		return errors.New("pending edit was not cleared")
 	}
-	return tx.Commit()
+	return nil
 }
 
 func installEPUB(dir *os.Root, target, stage string, old, next fileVersion) error {

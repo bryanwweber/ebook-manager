@@ -1,0 +1,199 @@
+package library
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"testing"
+
+	"github.com/bryanwweber/ebook-manager/internal/epub"
+	"github.com/bryanwweber/ebook-manager/internal/metadata"
+)
+
+func savedBook(t *testing.T, db *DB, root *os.Root, id, version string) (EditDraft, metadata.Metadata) {
+	t.Helper()
+	ctx := t.Context()
+	b, err := db.Editable(ctx, id)
+	checkRecovery(t, err)
+	f, title, digest, err := db.OpenDownload(ctx, root, b.File.ID)
+	checkRecovery(t, err)
+	defer f.Close()
+	data, err := io.ReadAll(f)
+	checkRecovery(t, err)
+	if int64(len(data)) != b.File.Size || title != b.Draft.Title || digest != fmt.Sprintf("%x", sha256.Sum256(data)) || digest != b.SHA256 {
+		t.Fatal("download differs from catalog")
+	}
+	info, err := epub.Inspect(f, b.File.Size)
+	checkRecovery(t, err)
+	if info.Version != version {
+		t.Fatal(info)
+	}
+	m, err := metadata.Extract(f, b.File.Size, "EPUB")
+	checkRecovery(t, err)
+	files, err := os.ReadDir(root.Name() + "/receipt")
+	checkRecovery(t, err)
+	if len(files) != 1 {
+		t.Fatal(files)
+	}
+	return b.Draft, m
+}
+
+func TestSaveEPUB(t *testing.T) {
+	for _, version := range []string{"2.0", "3.0"} {
+		t.Run(version, func(t *testing.T) {
+			ctx := t.Context()
+			db, root, id, src := editableArchive(t, targetPath, version)
+			b, err := db.Editable(ctx, id)
+			checkRecovery(t, err)
+			old, _, _, err := db.OpenDownload(ctx, root, b.File.ID)
+			checkRecovery(t, err)
+			defer old.Close()
+			d := b.Draft
+			d.Title, d.TitleSort = "The Sea", "Sea, The"
+			d.Authors = []Selection{{SortableName: metadata.SortableName{Name: "Jo Day", Sort: "Day, Jo"}}, {SortableName: metadata.SortableName{Name: "Ada Lee", Sort: "Lee, Ada"}}}
+			d.Series = []SeriesSelection{{Selection: Selection{SortableName: metadata.SortableName{Name: "Journal", Sort: "Journal"}}, Position: "1.10"}}
+			if version == "3.0" {
+				d.Series = append(d.Series, SeriesSelection{Selection: Selection{ID: 1, SortableName: metadata.SortableName{Name: "Arc", Sort: "Arc"}}, Position: "1.1"})
+			}
+			p, err := db.PreviewEdit(ctx, id, d, version)
+			checkRecovery(t, err)
+			checkRecovery(t, db.SaveEPUB(ctx, root, p))
+			if err := db.SaveEPUB(ctx, root, p); !errors.Is(err, ErrEditConflict) {
+				t.Fatal(err)
+			}
+			previous, err := io.ReadAll(old)
+			checkRecovery(t, err)
+			original, err := io.ReadAll(src)
+			checkRecovery(t, err)
+			if !bytes.Equal(previous, original) {
+				t.Fatal("open download changed")
+			}
+			d, m := savedBook(t, db, root, id, version)
+			if d.Revision != 1 || m.Title != "The Sea" || m.TitleSort != "Sea, The" || len(m.Authors) != 2 || m.Authors[0] != d.Authors[0].SortableName || m.Authors[1] != d.Authors[1].SortableName {
+				t.Fatal(m)
+			}
+			slices.Reverse(d.Authors)
+			d.Authors[0].Name, d.Authors[0].Rename = "Ada Lin", true
+			if version == "3.0" {
+				// The package and catalog list these memberships in opposite orders.
+				if d.Series[1].Name != "Journal" || d.Series[1].Position != "1.10" || m.Series[0].Name != "Journal" || m.Series[0].PositionText != "1.10" {
+					t.Fatal(d.Series, m.Series)
+				}
+				d.Series[0].Position = "1.10"
+				d.Series[1].Position = "1.1"
+			}
+			p, err = db.PreviewEdit(ctx, id, d, version)
+			checkRecovery(t, err)
+			checkRecovery(t, db.SaveEPUB(ctx, root, p))
+			d, m = savedBook(t, db, root, id, version)
+			if m.Authors[0].Name != "Ada Lin" || m.Authors[1].Name != "Jo Day" || d.Revision != 2 {
+				t.Fatal(m)
+			}
+			if version == "3.0" && (m.Series[0].PositionText != "1.1" || m.Series[1].PositionText != "1.10" || d.Series[1].Position != "1.1" || d.Series[0].Position != "1.10") {
+				t.Fatal(d.Series, m.Series)
+			}
+			d.Series, d.Authors = nil, nil
+			p, err = db.PreviewEdit(ctx, id, d, version)
+			checkRecovery(t, err)
+			checkRecovery(t, db.SaveEPUB(ctx, root, p))
+			d, m = savedBook(t, db, root, id, version)
+			if len(m.Series)+len(m.Authors)+len(d.Series)+len(d.Authors) != 0 {
+				t.Fatal(d, m)
+			}
+		})
+	}
+}
+
+func TestSaveFailure(t *testing.T) {
+	for _, step := range []string{"rollback", "cleanup", "changed source"} {
+		t.Run(step, func(t *testing.T) {
+			ctx := t.Context()
+			db, root, id, _ := editableArchive(t, targetPath, "3.0")
+			p, err := db.PreviewEdit(ctx, id, EditDraft{Title: "New"}, "3.0")
+			checkRecovery(t, err)
+			data, err := root.ReadFile(targetPath)
+			checkRecovery(t, err)
+			switch step {
+			case "rollback":
+				_, err = db.Exec(`CREATE TRIGGER fail BEFORE UPDATE ON files BEGIN SELECT RAISE(ABORT,'fail'); END`)
+			case "cleanup":
+				_, err = db.Exec(`CREATE TRIGGER fail BEFORE DELETE ON pending_epub_edits BEGIN SELECT RAISE(ABORT,'fail'); END`)
+			case "changed source":
+				data[10] ^= 1 // local ZIP timestamp, still a readable archive
+				err = root.WriteFile(targetPath, data, 0600)
+			}
+			checkRecovery(t, err)
+			err = db.SaveEPUB(ctx, root, p)
+			if err == nil {
+				t.Fatal("expected failure")
+			}
+			if step == "changed source" && !errors.Is(err, ErrEditConflict) {
+				t.Fatal(err)
+			}
+			if step == "cleanup" {
+				if !errors.Is(err, ErrPublicationPending) {
+					t.Fatal(err)
+				}
+				if _, _, _, err := db.OpenDownload(ctx, root, p.Before.File.ID); !errors.Is(err, sql.ErrNoRows) {
+					t.Fatal(err)
+				}
+				_, err = db.Exec("DROP TRIGGER fail")
+				checkRecovery(t, err)
+				checkRecovery(t, db.RecoverEPUBEdits(ctx, root))
+				d, m := savedBook(t, db, root, id, "3.0")
+				if d.Revision != 1 || m.Title != "New" {
+					t.Fatal(d, m)
+				}
+				return
+			}
+			got, err := root.ReadFile(targetPath)
+			checkRecovery(t, err)
+			files, err := os.ReadDir(root.Name() + "/receipt")
+			checkRecovery(t, err)
+			b, err := db.Editable(ctx, id)
+			checkRecovery(t, err)
+			if len(files) != 1 || !bytes.Equal(data, got) || b.Draft.Revision != 0 {
+				t.Fatal(files, b)
+			}
+		})
+	}
+}
+
+func TestCompetingSaves(t *testing.T) {
+	ctx := t.Context()
+	db, root, id, _ := editableArchive(t, targetPath, "3.0")
+	p, err := db.PreviewEdit(ctx, id, EditDraft{Title: "Changed"}, "3.0")
+	checkRecovery(t, err)
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- db.SaveEPUB(ctx, root, p) }()
+	}
+	first, second := <-results, <-results
+	if (first == nil) == (second == nil) {
+		t.Fatal(first, second)
+	}
+	d, m := savedBook(t, db, root, id, "3.0")
+	if d.Revision != 1 || m.Title != "Changed" {
+		t.Fatal(d, m)
+	}
+}
+
+func TestUnrelatedEditPreservesImportedIndex(t *testing.T) {
+	ctx := t.Context()
+	db, id := editCatalog(t)
+	_, err := db.Exec("UPDATE book_series SET position_text='1.50'")
+	checkRecovery(t, err)
+	b, err := db.Editable(ctx, id)
+	checkRecovery(t, err)
+	b.Draft.Title = "New title"
+	p, err := db.PreviewEdit(ctx, id, b.Draft, "2.0")
+	checkRecovery(t, err)
+	if !slices.Equal(p.Changed, []string{"title"}) {
+		t.Fatal(p.Changed)
+	}
+}

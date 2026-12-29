@@ -25,9 +25,7 @@ func checkRecovery(t *testing.T, err error) {
 	}
 }
 
-// Produce a real verified replacement. Catalog IDs put Arc first, while
-// the EPUB lists Journal first. The positions have the same numeric value.
-func pendingBook(t *testing.T, targetPath string) (*DB, *os.Root, string, []byte) {
+func editableArchive(t *testing.T, targetPath, version string) (*DB, *os.Root, string, *bytes.Reader) {
 	t.Helper()
 	ctx := t.Context()
 	dir := t.TempDir()
@@ -41,7 +39,7 @@ func pendingBook(t *testing.T, targetPath string) (*DB, *os.Root, string, []byte
 		"mimetype": "application/epub+zip",
 		"META-INF/container.xml": `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
 			<rootfiles><rootfile full-path="book.opf"/></rootfiles></container>`,
-		"book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub">
+		"book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="` + version + `" unique-identifier="pub">
 			<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
 			<dc:identifier id="pub">urn:uuid:book</dc:identifier><dc:title>Book</dc:title><dc:language>en</dc:language>
 			</metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest>
@@ -59,7 +57,7 @@ func pendingBook(t *testing.T, targetPath string) (*DB, *os.Root, string, []byte
 	dbPath := filepath.Join(dir, "library.db")
 	db, err := Open(dbPath, dir)
 	checkRecovery(t, err)
-	defer db.Close()
+	t.Cleanup(func() { db.Close() })
 	_, err = db.Exec("INSERT INTO series(id,name,sort_name,name_key) VALUES(1,'Arc','Arc','arc')")
 	checkRecovery(t, err)
 	m, err := metadata.Extract(src, src.Size(), "EPUB")
@@ -67,6 +65,17 @@ func pendingBook(t *testing.T, targetPath string) (*DB, *os.Root, string, []byte
 	checkRecovery(t, db.AddBook(ctx, m, File{Format: "EPUB", Path: targetPath, Size: src.Size()}, fmt.Sprintf("%x", sha256.Sum256(buf.Bytes()))))
 	var book string
 	checkRecovery(t, db.QueryRow("SELECT id FROM books").Scan(&book))
+	return db, root, book, src
+}
+
+// Produce a real verified replacement. Catalog IDs put Arc first, while
+// the EPUB lists Journal first. The positions have the same numeric value.
+func pendingBook(t *testing.T, targetPath string) (*DB, *os.Root, string, []byte) {
+	t.Helper()
+	ctx := t.Context()
+	db, root, book, src := editableArchive(t, targetPath, "3.0")
+	dir := root.Name()
+	dbPath := filepath.Join(dir, "library.db")
 	d := EditDraft{Title: "Book", TitleSort: "Book", Series: []SeriesSelection{
 		{Selection: Selection{SortableName: metadata.SortableName{Name: "Journal"}}, Position: "1.10"},
 		{Selection: Selection{ID: 1, SortableName: metadata.SortableName{Name: "Arc", Sort: "Arc"}}, Position: "1.1"},
