@@ -30,7 +30,7 @@ func TestRewriteModified(t *testing.T) {
 		src := inspectionFixture(t, container, opf)
 		dst := stagingFile(t)
 		start := time.Now().Truncate(time.Second)
-		if err := Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), dst, Edit{Title: "New"}); err != nil {
+		if _, err := Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), dst, Edit{Title: "New"}); err != nil {
 			t.Fatal(err)
 		}
 		info, err := dst.Stat()
@@ -73,13 +73,13 @@ func TestRewriteRejectsUnsafeBooks(t *testing.T) {
 		"attribute newline":   inspectionFixture(t, container, strings.Replace(packageXML, `id="custom"`, "id=\"custom\" note=\"a\nb\"", 1)),
 	} {
 		t.Run(name, func(t *testing.T) {
-			if err := Rewrite(t.Context(), bytes.NewReader(data), int64(len(data)), stagingFile(t), Edit{Title: "New"}); err == nil {
+			if _, err := Rewrite(t.Context(), bytes.NewReader(data), int64(len(data)), stagingFile(t), Edit{Title: "New"}); err == nil {
 				t.Fatal("accepted unsafe archive")
 			}
 		})
 	}
 	for _, edit := range []Edit{{}, {Title: "Bad\x00"}, {Title: "New", TitleSort: "\xff"}, {Title: strings.Repeat("&", maxXML/4)}} {
-		if err := Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), stagingFile(t), edit); err == nil {
+		if _, err := Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), stagingFile(t), edit); err == nil {
 			t.Fatal("accepted invalid or oversized metadata")
 		}
 	}
@@ -119,7 +119,7 @@ func TestRewriteRawEntries(t *testing.T) {
 			// archive/zip refuses to write compressed directory payloads.
 			data = bytes.ReplaceAll(data, []byte("D!R!"), []byte("OPS/"))
 		}
-		err = Rewrite(t.Context(), bytes.NewReader(data), int64(len(data)), stagingFile(t), Edit{Title: "New"})
+		_, err = Rewrite(t.Context(), bytes.NewReader(data), int64(len(data)), stagingFile(t), Edit{Title: "New"})
 		if (err == nil) != dir {
 			t.Fatalf("directory %t: %v", dir, err)
 		}
@@ -132,12 +132,12 @@ func TestRewriteProtectsSource(t *testing.T) {
 	if _, err := f.Write(src); err != nil {
 		t.Fatal(err)
 	}
-	if err := Rewrite(t.Context(), f, int64(len(src)), f, Edit{Title: "New"}); err == nil {
+	if _, err := Rewrite(t.Context(), f, int64(len(src)), f, Edit{Title: "New"}); err == nil {
 		t.Fatal("allowed in-place write")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := Rewrite(ctx, f, int64(len(src)), stagingFile(t), Edit{Title: "New"}); !errors.Is(err, context.Canceled) {
+	if _, err := Rewrite(ctx, f, int64(len(src)), stagingFile(t), Edit{Title: "New"}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	data, err := io.ReadAll(io.NewSectionReader(f, 0, int64(len(src)+1)))

@@ -15,6 +15,11 @@ import (
 
 func editableEPUB(t *testing.T, version string) []byte {
 	t.Helper()
+	return editableEPUBWithSeries(t, version, `<meta name="calibre:series" content="The Arc"/>`)
+}
+
+func editableEPUBWithSeries(t *testing.T, version, series string) []byte {
+	t.Helper()
 	return zipFiles(t, map[string][]byte{
 		"mimetype": []byte("application/epub+zip"),
 		"META-INF/container.xml": []byte(`<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -24,7 +29,7 @@ func editableEPUB(t *testing.T, version string) []byte {
 				<dc:identifier id="pub">urn:uuid:book</dc:identifier>
 				<dc:title xmlns:ext="urn:other" opf:file-as="Old" ext:file-as="Keep">Old</dc:title>
 				<dc:creator opf:file-as="Doe, Ada">Ada Doe</dc:creator><dc:language>en</dc:language>
-				<dc:publisher>Small Press</dc:publisher><meta name="calibre:series" content="The Arc"/>
+				<dc:publisher>Small Press</dc:publisher>` + series + `
 			</metadata>
 			<manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest>
 			<spine><itemref idref="ch"/></spine></package>`),
@@ -47,7 +52,7 @@ func TestRewriteRoundTrip(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer dst.Close()
-				if err := epub.Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), dst, edit); err != nil {
+				if err := StageEPUB(t.Context(), bytes.NewReader(src), int64(len(src)), dst, edit); err != nil {
 					t.Fatal(err)
 				}
 				data, err := io.ReadAll(dst)
@@ -65,7 +70,7 @@ func TestRewriteRoundTrip(t *testing.T) {
 	}
 }
 
-func checkArchive(t *testing.T, src, data []byte, version string) {
+func checkArchive(t *testing.T, src, data []byte, version string) []byte {
 	t.Helper()
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -100,6 +105,7 @@ func checkArchive(t *testing.T, src, data []byte, version string) {
 	if !reflect.DeepEqual(raw(src), raw(data)) {
 		t.Fatal("changed unrelated compressed data")
 	}
+	return opf
 }
 
 func TestAuthorRoundTrip(t *testing.T) {
@@ -115,7 +121,7 @@ func TestAuthorRoundTrip(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer dst.Close()
-				if err := epub.Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), dst, epub.Edit{Authors: authors}); err != nil {
+				if err := StageEPUB(t.Context(), bytes.NewReader(src), int64(len(src)), dst, epub.Edit{Authors: authors}); err != nil {
 					t.Fatal(err)
 				}
 				src, err = io.ReadAll(dst)
@@ -150,7 +156,7 @@ func TestSeriesRoundTrip(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer dst.Close()
-				if err := epub.Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), dst, epub.Edit{Series: series}); err != nil {
+				if err := StageEPUB(t.Context(), bytes.NewReader(src), int64(len(src)), dst, epub.Edit{Series: series}); err != nil {
 					t.Fatal(err)
 				}
 				src, err = io.ReadAll(dst)

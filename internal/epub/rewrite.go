@@ -23,63 +23,67 @@ type Edit struct {
 	Series           []Series
 }
 
-// Rewrite writes a replacement EPUB into an empty, read/write staging file.
+// Rewrite writes a replacement EPUB into an empty, read/write staging file
+// and returns the verified package identity.
 // The caller owns both files, discards dst on any error, and is responsible
 // for syncing and publishing a successful result. File offsets are unchanged.
-func Rewrite(ctx context.Context, src io.ReaderAt, size int64, dst *os.File, edit Edit) error {
+func Rewrite(ctx context.Context, src io.ReaderAt, size int64, dst *os.File, edit Edit) (Info, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return Info{}, err
 	}
 	info, err := dst.Stat()
 	if err != nil {
-		return err
+		return Info{}, err
 	}
 	if !info.Mode().IsRegular() || info.Size() != 0 {
-		return errors.New("EPUB staging requires an empty regular file")
+		return Info{}, errors.New("EPUB staging requires an empty regular file")
 	}
 	if !ValidText(edit.Title) || !ValidText(edit.TitleSort) {
-		return errors.New("invalid EPUB title text")
+		return Info{}, errors.New("invalid EPUB title text")
 	}
 	z, p, err := openPackage(src, size)
 	if err != nil {
-		return err
+		return Info{}, err
 	}
 	if edit.Title != "" || edit.TitleSort != "" || (edit.Authors == nil && edit.Series == nil) {
 		if err := p.setTitle(edit.Title, edit.TitleSort); err != nil {
-			return err
+			return Info{}, err
 		}
 	}
 	if edit.Authors != nil {
 		if err := p.setAuthors(edit.Authors); err != nil {
-			return err
+			return Info{}, err
 		}
 	}
 	if edit.Series != nil {
 		if err := p.setSeries(edit.Series); err != nil {
-			return err
+			return Info{}, err
 		}
 	}
 	now := time.Now().UTC()
 	if p.Version == "3.0" {
 		if err := p.setModified(now); err != nil {
-			return err
+			return Info{}, err
 		}
 	}
 
 	out := &limitedWriter{ctx, io.NewOffsetWriter(dst, 0), MaxSize}
 	if err := p.writeArchive(ctx, z, out, now); err != nil {
-		return err
+		return Info{}, err
 	}
 	// zip.Writer.Copy bypasses CRC checks. Reopen the completed archive
 	// and verify its identity and every payload before returning success.
 	result, updated, err := openPackage(dst, MaxSize-out.remaining)
 	if err != nil {
-		return err
+		return Info{}, err
 	}
 	if updated.Info != p.Info {
-		return errors.New("EPUB package identity changed")
+		return Info{}, errors.New("EPUB package identity changed")
 	}
-	return checkPayloads(ctx, result)
+	if err := checkPayloads(ctx, result); err != nil {
+		return Info{}, err
+	}
+	return updated.Info, nil
 }
 
 func (p *packageDocument) writeArchive(ctx context.Context, src *zip.Reader, dst io.Writer, now time.Time) error {
