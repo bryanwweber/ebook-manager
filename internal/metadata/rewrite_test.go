@@ -3,6 +3,7 @@ package metadata
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"io"
 	"io/fs"
 	"os"
@@ -124,6 +125,45 @@ func TestAuthorRoundTrip(t *testing.T) {
 				want.Authors = nil
 				for _, a := range authors {
 					want.Authors = append(want.Authors, SortableName{a.Name, a.Sort})
+				}
+				if got := extract(t, "epub", src); !reflect.DeepEqual(got, want) {
+					t.Fatalf("got %+v, want %+v", got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestSeriesRoundTrip(t *testing.T) {
+	for _, version := range []string{"2.0", "3.0"} {
+		t.Run(version, func(t *testing.T) {
+			src := editableEPUB(t, version)
+			want := extract(t, "epub", src)
+			arc := epub.Series{Name: "The Arc", Sort: "Arc, The", Position: "0"}
+			both := []epub.Series{arc}
+			if version == "3.0" {
+				both = append(both, epub.Series{Name: "Saga", Position: "1.5"})
+			}
+			for _, series := range [][]epub.Series{both, both, {{Name: "The Arc", Position: "1.5"}}, {{Name: "The Arc"}}, {}, {{Name: "New"}}} {
+				dst, err := os.CreateTemp(t.TempDir(), "*.epub")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer dst.Close()
+				if err := epub.Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), dst, epub.Edit{Series: series}); err != nil {
+					t.Fatal(err)
+				}
+				src, err = io.ReadAll(dst)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want.Series = nil
+				for _, s := range series {
+					sort := ""
+					if version == "3.0" {
+						sort = cmp.Or(s.Sort, s.Name)
+					}
+					want.addSeries(s.Name, sort, s.Position)
 				}
 				if got := extract(t, "epub", src); !reflect.DeepEqual(got, want) {
 					t.Fatalf("got %+v, want %+v", got, want)
