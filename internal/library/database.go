@@ -100,7 +100,8 @@ func (db *DB) Download(ctx context.Context, id string) (File, string, error) {
 	var f File
 	var title string
 	err := db.QueryRowContext(ctx, `SELECT f.id,f.format,f.relative_path,f.size_bytes,b.title
-        FROM files f JOIN books b ON b.id=f.book_id WHERE f.id=?`, id).Scan(&f.ID, &f.Format, &f.Path, &f.Size, &title)
+        FROM files f JOIN books b ON b.id=f.book_id WHERE f.id=?
+        AND NOT EXISTS (SELECT 1 FROM pending_epub_edits WHERE file_id=f.id)`, id).Scan(&f.ID, &f.Format, &f.Path, &f.Size, &title)
 	return f, title, err
 }
 
