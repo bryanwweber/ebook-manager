@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -64,6 +65,7 @@ func matchesEdit(before, after epubMetadata, version string, edit epub.Edit) boo
 	}
 
 	want.Series = nil
+	remaining := maps.Clone(before.positions)
 	for _, s := range edit.Series {
 		position, ok := epub.VolumePosition(version, s.Position)
 		if !ok {
@@ -72,7 +74,10 @@ func matchesEdit(before, after epubMetadata, version string, edit epub.Edit) boo
 		sort := ""
 		if version == "3.0" {
 			sort = cmp.Or(strings.TrimSpace(s.Sort), s.Name)
-			original := before.positions[cmp.Or(s.Original, s.Name)]
+			// A rename frees the old name for a new membership.
+			key := cmp.Or(s.Original, s.Name)
+			original := remaining[key]
+			delete(remaining, key)
 			if original != "" {
 				// A draft loaded from the catalog carries the normalized number.
 				if n, err := strconv.ParseFloat(original, 64); err == nil && strconv.FormatFloat(n, 'f', -1, 64) == position {

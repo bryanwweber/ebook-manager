@@ -15,6 +15,11 @@ import (
 
 func editableEPUB(t *testing.T, version string) []byte {
 	t.Helper()
+	return editableEPUBWithSeries(t, version, `<meta name="calibre:series" content="The Arc"/>`)
+}
+
+func editableEPUBWithSeries(t *testing.T, version, series string) []byte {
+	t.Helper()
 	return zipFiles(t, map[string][]byte{
 		"mimetype": []byte("application/epub+zip"),
 		"META-INF/container.xml": []byte(`<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -24,7 +29,7 @@ func editableEPUB(t *testing.T, version string) []byte {
 				<dc:identifier id="pub">urn:uuid:book</dc:identifier>
 				<dc:title xmlns:ext="urn:other" opf:file-as="Old" ext:file-as="Keep">Old</dc:title>
 				<dc:creator opf:file-as="Doe, Ada">Ada Doe</dc:creator><dc:language>en</dc:language>
-				<dc:publisher>Small Press</dc:publisher><meta name="calibre:series" content="The Arc"/>
+				<dc:publisher>Small Press</dc:publisher>` + series + `
 			</metadata>
 			<manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest>
 			<spine><itemref idref="ch"/></spine></package>`),

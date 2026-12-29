@@ -90,3 +90,30 @@ func TestVerifyCatalogChanges(t *testing.T) {
 		})
 	}
 }
+
+func TestStageRenameAndReuseSeriesName(t *testing.T) {
+	src := editableEPUBWithSeries(t, "3.0", `
+		<meta property="belongs-to-collection" id="s">The Arc</meta>
+		<meta refines="#s" property="collection-type">series</meta>
+		<meta refines="#s" property="group-position">1.10</meta>`)
+	dst, err := os.CreateTemp(t.TempDir(), "*.epub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	edit := epub.Edit{Series: []epub.Series{
+		{Original: "The Arc", Name: "New Arc", Position: "1.1"},
+		{Name: "The Arc", Position: "1.1"},
+	}}
+	if err := StageEPUB(t.Context(), bytes.NewReader(src), int64(len(src)), dst, edit); err != nil {
+		t.Fatal(err)
+	}
+	stat, err := dst.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := readEPUB(dst, stat.Size())
+	if err != nil || got.positions["New Arc"] != "1.10" || got.positions["The Arc"] != "1.1" {
+		t.Fatal(got.positions, err)
+	}
+}
