@@ -86,27 +86,12 @@ func (p *packageDocument) setTitle(value, sort string) error {
 
 	// Some books also carry the older OPF attribute. Keep it consistent
 	// without changing similarly named extension attributes.
-	for i, a := range title.Attr {
-		if a.Key == "file-as" && (a.Space == "" || a.NamespaceURI() == opfNS) {
-			title.Attr[i].Value = sort
-		}
-	}
+	updateSortAttributes(title, sort)
 	id := attribute(title, "id")
 	if e := sorts[id]; e != nil {
 		e.SetText(sort)
 	} else if p.Version == "3.0" {
-		if id == "" {
-			id = "title"
-			for n := 2; p.ids[id] != nil || reserved[id]; n++ {
-				id = "title-" + strconv.Itoa(n)
-			}
-			title.CreateAttr("id", id)
-			p.ids[id] = title
-		}
-		e := p.newMeta()
-		e.CreateAttr("refines", "#"+id)
-		e.CreateAttr("property", "file-as")
-		e.SetText(sort)
+		p.addSort(title, "title", sort, reserved)
 	}
 	if p.Version == "2.0" && len(legacy) == 0 {
 		e := p.newMeta()
@@ -134,4 +119,32 @@ func plainText(e *etree.Element) bool {
 		}
 	}
 	return true
+}
+
+// Only modify sorting attributes that the package reader recognizes.
+func updateSortAttributes(e *etree.Element, value string) bool {
+	found := false
+	for i, a := range e.Attr {
+		if a.Key == "file-as" && (a.Space == "" || a.NamespaceURI() == opfNS) {
+			e.Attr[i].Value = value
+			found = true
+		}
+	}
+	return found
+}
+
+func (p *packageDocument) addSort(target *etree.Element, base, value string, reserved map[string]bool) {
+	id := attribute(target, "id")
+	if id == "" {
+		id = base
+		for n := 2; p.ids[id] != nil || reserved[id]; n++ {
+			id = base + "-" + strconv.Itoa(n)
+		}
+		target.CreateAttr("id", id)
+		p.ids[id] = target
+	}
+	e := p.newMeta()
+	e.CreateAttr("refines", "#"+id)
+	e.CreateAttr("property", "file-as")
+	e.SetText(value)
 }

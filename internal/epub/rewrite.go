@@ -14,10 +14,12 @@ import (
 	"github.com/beevik/etree"
 )
 
-// Edit specifies the replacement title and its sorting form. An empty
-// TitleSort uses the displayed title.
+// Edit replaces the supplied fields. Omit both title strings to edit only
+// authors. A nil Authors slice preserves authors, an empty slice clears them.
+// Omitted sort values default to the corresponding display names.
 type Edit struct {
 	Title, TitleSort string
+	Authors          []Author
 }
 
 // Rewrite writes a replacement EPUB into an empty, read/write staging file.
@@ -41,8 +43,15 @@ func Rewrite(ctx context.Context, src io.ReaderAt, size int64, dst *os.File, edi
 	if err != nil {
 		return err
 	}
-	if err := p.setTitle(edit.Title, edit.TitleSort); err != nil {
-		return err
+	if edit.Title != "" || edit.TitleSort != "" || edit.Authors == nil {
+		if err := p.setTitle(edit.Title, edit.TitleSort); err != nil {
+			return err
+		}
+	}
+	if edit.Authors != nil {
+		if err := p.setAuthors(edit.Authors); err != nil {
+			return err
+		}
 	}
 	now := time.Now().UTC()
 	if p.Version == "3.0" {
