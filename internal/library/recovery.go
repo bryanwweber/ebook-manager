@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"uuid"
 
@@ -72,7 +73,8 @@ func (db *DB) finishEPUBEdit(ctx context.Context, root *os.Root, operation strin
 	if err != nil {
 		return err
 	}
-	if !fs.ValidPath(name) || !strings.EqualFold(path.Ext(name), ".epub") || strings.Contains(name, "\\") {
+	// Reject separators that would change a catalog component on this OS.
+	if _, err := filepath.Localize(name); err != nil || !strings.EqualFold(path.Ext(name), ".epub") {
 		return errors.New("invalid EPUB path")
 	}
 	for part := name; part != "."; part = path.Dir(part) {

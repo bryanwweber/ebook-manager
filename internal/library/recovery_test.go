@@ -27,7 +27,7 @@ func checkRecovery(t *testing.T, err error) {
 
 // Produce a real verified replacement. Catalog IDs put Arc first, while
 // the EPUB lists Journal first. The positions have the same numeric value.
-func pendingBook(t *testing.T) (*DB, *os.Root, string, []byte) {
+func pendingBook(t *testing.T, targetPath string) (*DB, *os.Root, string, []byte) {
 	t.Helper()
 	ctx := t.Context()
 	dir := t.TempDir()
@@ -95,7 +95,7 @@ func TestRecoverEPUBEdit(t *testing.T) {
 	for _, state := range []string{"before rename", "after rename", "failed journal cleanup"} {
 		t.Run(state, func(t *testing.T) {
 			ctx := t.Context()
-			db, root, stage, want := pendingBook(t)
+			db, root, stage, want := pendingBook(t, targetPath)
 			switch state {
 			case "after rename":
 				checkRecovery(t, root.Rename(stage, targetPath))
@@ -140,10 +140,24 @@ func TestRecoverEPUBEdit(t *testing.T) {
 	}
 }
 
+func TestRecoverLiteralBackslash(t *testing.T) {
+	const name = `receipt/A\B.epub`
+	if filepath.Separator == '\\' {
+		t.Skip("backslash is a path separator")
+	}
+	db, root, _, want := pendingBook(t, name)
+	checkRecovery(t, db.RecoverEPUBEdits(t.Context(), root))
+	got, err := root.ReadFile(name)
+	checkRecovery(t, err)
+	if !bytes.Equal(got, want) {
+		t.Fatal("literal backslash filename was not replaced")
+	}
+}
+
 func TestRecoverRefusesUnexpectedState(t *testing.T) {
 	for _, state := range []string{"changed original", "changed stage", "missing stage", "missing original", "extra stage", "symlink stage", "symlink parent", "stale catalog", "invalid operation"} {
 		t.Run(state, func(t *testing.T) {
-			db, root, stage, data := pendingBook(t)
+			db, root, stage, data := pendingBook(t, targetPath)
 			switch state {
 			case "changed original", "changed stage":
 				name := targetPath
