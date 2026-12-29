@@ -35,6 +35,7 @@ func savedBook(t *testing.T, db *DB, root *os.Root, id, version string) (EditDra
 	}
 	m, err := metadata.Extract(f, b.File.Size, "EPUB")
 	checkRecovery(t, err)
+	checkStages(t, db, 0)
 	files, err := os.ReadDir(root.Name() + "/receipt")
 	checkRecovery(t, err)
 	if len(files) != 1 {
@@ -136,6 +137,7 @@ func TestSaveFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 			if step == "cleanup" {
+				checkStages(t, db, 0)
 				if !errors.Is(err, ErrPublicationPending) {
 					t.Fatal(err)
 				}
@@ -153,6 +155,7 @@ func TestSaveFailure(t *testing.T) {
 			}
 			got, err := root.ReadFile(targetPath)
 			checkRecovery(t, err)
+			checkStages(t, db, 0)
 			files, err := os.ReadDir(root.Name() + "/receipt")
 			checkRecovery(t, err)
 			b, err := db.Editable(ctx, id)

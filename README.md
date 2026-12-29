@@ -95,6 +95,11 @@ and SHA-256 digests. If the original is still in place, it renames the
 verified staging file over it. If the rename already succeeded, it syncs
 the directory and clears the journal without repeating the edit.
 
+Before writing a temporary file, the service records its operation ID and
+book path in SQLite. Once committed replacements are complete, startup
+checks the current book against the catalog and removes abandoned temporary
+files for those recorded operations. It leaves untracked files alone.
+
 Use one writer and a filesystem that supports atomic same-directory rename
 and directory sync. If recovery fails, leave the hidden staging file and
 database intact. Check the library mount and permissions before restarting.
@@ -103,11 +108,12 @@ database together from a consistent backup.
 
 ### Catalog upgrade
 
-On first startup with a version 1 or 2 catalog, the service upgrades SQLite to
-version 3 in a single transaction. Back up the stopped service before
-upgrading. Older releases cannot open a version 3 catalog. To roll back,
+On first startup with a version 1, 2 or 3 catalog, the service upgrades SQLite to
+version 4 in a single transaction. Back up the stopped service before
+upgrading. Older releases cannot open a version 4 catalog. To roll back,
 restore the matching backup with the service stopped.
 
+Version 4 adds the staging records used for interrupted replacements.
 Version 3 records the original text of dotted series positions such as
 `1.10` alongside the numeric value used for sorting. Older rows retain
 their numeric positions. The migration does not rescan book files.

@@ -23,7 +23,7 @@ func (db *DB) RecoverEPUBEdits(ctx context.Context, root *os.Root) error {
 		var operation string
 		err := db.QueryRowContext(ctx, "SELECT operation_id FROM pending_epub_edits LIMIT 1").Scan(&operation)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil
+			return db.cleanupStages(ctx, root)
 		}
 		if err != nil {
 			return err

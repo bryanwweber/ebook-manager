@@ -95,7 +95,17 @@ func (db *DB) initialize() error {
 			PRAGMA user_version = 3;`); err != nil {
 			return err
 		}
+		fallthrough
 	case 3:
+		if _, err := tx.Exec(`CREATE TABLE epub_stages (
+			operation_id TEXT PRIMARY KEY NOT NULL,
+			file_id TEXT NOT NULL REFERENCES files(id),
+			relative_path TEXT NOT NULL
+		);
+		PRAGMA user_version = 4;`); err != nil {
+			return err
+		}
+	case 4:
 	default:
 		return fmt.Errorf("unsupported library schema version %d", version)
 	}

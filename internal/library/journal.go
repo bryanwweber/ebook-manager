@@ -88,6 +88,10 @@ func (db *DB) queueEPUBEdit(ctx context.Context, preview EditPreview, version st
 		}
 		return tx.Commit()
 	}
+	// Transfer ownership to the pending edit in the same transaction.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM epub_stages WHERE operation_id=?", operation.String()); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "UPDATE files SET sha256=?,size_bytes=? WHERE id=?", replacement, size, b.File.ID); err != nil {
 		return err
 	}
