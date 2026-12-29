@@ -80,15 +80,15 @@ func TestJournalSurvivesReopen(t *testing.T) {
 		d.Authors[2].ID == d.Authors[1].ID || d.Authors[2].Sort != "Other" || d.Series[0].Position != "0" || d.Series[1].Position != "" || d.Series[1].Name != "Second" {
 		t.Fatal(d)
 	}
-	if _, _, _, err := reopened.download(ctx, got.File.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := reopened.download(ctx, got.File.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("unpublished download", err)
 	}
 	var pdf string
 	if err := reopened.QueryRow("SELECT id FROM files WHERE format='PDF'").Scan(&pdf); err != nil {
 		t.Fatal(err)
 	}
-	if _, title, _, err := reopened.download(ctx, pdf); err != nil || title != "The Island" {
-		t.Fatal(title, err)
+	if download, err := reopened.download(ctx, pdf); err != nil || download.Title != "The Island" {
+		t.Fatal(download, err)
 	}
 	d.Title = "Another title"
 	next, err := reopened.PreviewEdit(ctx, id, d, "3.0")

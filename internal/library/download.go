@@ -10,13 +10,19 @@ import (
 	"strings"
 )
 
-func (db *DB) download(ctx context.Context, id string) (File, string, string, error) {
-	var f File
-	var title, digest string
+// Download describes one revision of an acquisition link.
+type Download struct {
+	File          File
+	Title, SHA256 string
+}
+
+func (db *DB) download(ctx context.Context, id string) (Download, error) {
+	var d Download
+	f := &d.File
 	err := db.QueryRowContext(ctx, `SELECT f.id,f.format,f.relative_path,f.size_bytes,b.title,f.sha256
         FROM files f JOIN books b ON b.id=f.book_id WHERE f.id=?
-        AND NOT EXISTS (SELECT 1 FROM pending_epub_edits WHERE file_id=f.id)`, id).Scan(&f.ID, &f.Format, &f.Path, &f.Size, &title, &digest)
-	return f, title, digest, err
+        AND NOT EXISTS (SELECT 1 FROM pending_epub_edits WHERE file_id=f.id)`, id).Scan(&f.ID, &f.Format, &f.Path, &f.Size, &d.Title, &d.SHA256)
+	return d, err
 }
 
 func checkBookPath(root *os.Root, name, ext string) (os.FileInfo, error) {
@@ -45,26 +51,27 @@ func checkBookPath(root *os.Root, name, ext string) (os.FileInfo, error) {
 
 // OpenDownload pins the file and its catalog metadata to the same revision.
 // Once open, the descriptor remains valid across a replacement rename.
-func (db *DB) OpenDownload(ctx context.Context, root *os.Root, id string) (*os.File, string, string, error) {
+// The caller must close the returned file.
+func (db *DB) OpenDownload(ctx context.Context, root *os.Root, id string) (*os.File, Download, error) {
 	db.publication.RLock()
 	defer db.publication.RUnlock()
-	found, title, digest, err := db.download(ctx, id)
+	d, err := db.download(ctx, id)
 	if err != nil {
-		return nil, "", "", err
+		return nil, Download{}, err
 	}
-	ext := "." + strings.ToLower(found.Format)
-	original, err := checkBookPath(root, found.Path, ext)
+	ext := "." + strings.ToLower(d.File.Format)
+	original, err := checkBookPath(root, d.File.Path, ext)
 	if err != nil {
-		return nil, "", "", sql.ErrNoRows
+		return nil, Download{}, sql.ErrNoRows
 	}
-	file, err := root.Open(found.Path)
+	file, err := root.Open(d.File.Path)
 	if err != nil {
-		return nil, "", "", sql.ErrNoRows
+		return nil, Download{}, sql.ErrNoRows
 	}
 	info, err := file.Stat()
-	if err != nil || !os.SameFile(original, info) || info.Size() != found.Size {
+	if err != nil || !os.SameFile(original, info) || info.Size() != d.File.Size {
 		file.Close()
-		return nil, "", "", sql.ErrNoRows
+		return nil, Download{}, sql.ErrNoRows
 	}
-	return file, title, digest, nil
+	return file, d, nil
 }

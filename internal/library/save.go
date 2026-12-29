@@ -32,12 +32,12 @@ func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview) error 
 	if len(p.Changed) == 0 || !reflect.DeepEqual(current, b) {
 		return ErrEditConflict
 	}
-	src, _, digest, err := db.OpenDownload(ctx, root, b.File.ID)
+	src, download, err := db.OpenDownload(ctx, root, b.File.ID)
 	if err != nil {
 		return err
 	}
 	defer src.Close()
-	if digest != b.SHA256 {
+	if download.SHA256 != b.SHA256 {
 		return ErrEditConflict
 	}
 	info, err := epub.Inspect(src, b.File.Size)

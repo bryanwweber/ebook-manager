@@ -20,12 +20,12 @@ func savedBook(t *testing.T, db *DB, root *os.Root, id, version string) (EditDra
 	ctx := t.Context()
 	b, err := db.Editable(ctx, id)
 	checkRecovery(t, err)
-	f, title, digest, err := db.OpenDownload(ctx, root, b.File.ID)
+	f, download, err := db.OpenDownload(ctx, root, b.File.ID)
 	checkRecovery(t, err)
 	defer f.Close()
 	data, err := io.ReadAll(f)
 	checkRecovery(t, err)
-	if int64(len(data)) != b.File.Size || title != b.Draft.Title || digest != fmt.Sprintf("%x", sha256.Sum256(data)) || digest != b.SHA256 {
+	if int64(len(data)) != b.File.Size || download.Title != b.Draft.Title || download.SHA256 != fmt.Sprintf("%x", sha256.Sum256(data)) || download.SHA256 != b.SHA256 {
 		t.Fatal("download differs from catalog")
 	}
 	info, err := epub.Inspect(f, b.File.Size)
@@ -50,7 +50,7 @@ func TestSaveEPUB(t *testing.T) {
 			db, root, id, src := editableArchive(t, targetPath, version)
 			b, err := db.Editable(ctx, id)
 			checkRecovery(t, err)
-			old, _, _, err := db.OpenDownload(ctx, root, b.File.ID)
+			old, _, err := db.OpenDownload(ctx, root, b.File.ID)
 			checkRecovery(t, err)
 			defer old.Close()
 			d := b.Draft
@@ -139,7 +139,7 @@ func TestSaveFailure(t *testing.T) {
 				if !errors.Is(err, ErrPublicationPending) {
 					t.Fatal(err)
 				}
-				if _, _, _, err := db.OpenDownload(ctx, root, p.Before.File.ID); !errors.Is(err, sql.ErrNoRows) {
+				if _, _, err := db.OpenDownload(ctx, root, p.Before.File.ID); !errors.Is(err, sql.ErrNoRows) {
 					t.Fatal(err)
 				}
 				_, err = db.Exec("DROP TRIGGER fail")
