@@ -19,7 +19,19 @@ import (
 )
 
 func extractEPUB(r io.ReaderAt, size int64) (Metadata, error) {
-	var m Metadata
+	m, err := readEPUB(r, size)
+	return m.Metadata, err
+}
+
+// Keep original position text during verification. Numeric catalog positions
+// alone cannot distinguish issue 10 from issue 1 in volume 1.
+type epubMetadata struct {
+	Metadata
+	positions map[string]string
+}
+
+func readEPUB(r io.ReaderAt, size int64) (epubMetadata, error) {
+	var m epubMetadata
 	z, err := zip.NewReader(r, size)
 	if err != nil {
 		return m, err
@@ -42,7 +54,7 @@ func extractEPUB(r io.ReaderAt, size int64) (Metadata, error) {
 
 // EPUB 3 refines an element by ID, often after the element it describes.
 // EPUB 2 stores the same information in attributes or named meta elements.
-func (m *Metadata) readFields(fields []epub.Field) string {
+func (m *epubMetadata) readFields(fields []epub.Field) string {
 	named := map[string]string{}
 	refs := map[string]map[string]string{}
 	for _, f := range fields {
@@ -98,6 +110,10 @@ func (m *Metadata) readFields(fields []epub.Field) string {
 		case "meta":
 			if f.Property == "belongs-to-collection" && ref["collection-type"] == "series" {
 				m.addSeries(value, sort, ref["group-position"])
+				if m.positions == nil {
+					m.positions = make(map[string]string)
+				}
+				m.positions[value] = ref["group-position"]
 			}
 		}
 	}
