@@ -37,6 +37,8 @@ ul, .empty { list-style: none }
 li { border-bottom: 1px solid var(--line); padding: 1rem 0 }
 ol li { margin-left: 1.6rem; padding-left: .25rem }
 li::marker { color: var(--accent); font-weight: 700 }
+/* Preserve catalog spelling, including repeated spaces, during inspection. */
+h1, bdi, .books strong, .author { white-space: pre-wrap }
 strong { display: block; font-size: 1.28rem }
 .author, .sort, .empty { display: block; color: var(--muted); margin-top: .3rem; font-size: .94rem }
 .author { font-weight: 450 }
