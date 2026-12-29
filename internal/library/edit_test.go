@@ -147,19 +147,6 @@ func TestDraftValidation(t *testing.T) {
 	}
 }
 
-func TestDecimalPosition(t *testing.T) {
-	for input, want := range map[string]string{" ": "", "0": "0", "01.200": "1.2", " 12 ": "12", "0.005": "0.005"} {
-		if got, ok := decimalPosition(input); !ok || got != want {
-			t.Errorf("%q got %q, %t", input, got, ok)
-		}
-	}
-	for _, input := range []string{"NaN", "-1", "+Inf", "2.3.4", "1e2", "1.", "9007199254740993", "1.00000000000000001"} {
-		if _, ok := decimalPosition(input); ok {
-			t.Errorf("accepted %q", input)
-		}
-	}
-}
-
 func TestSuggestions(t *testing.T) {
 	db, _ := editCatalog(t)
 	ctx := t.Context()

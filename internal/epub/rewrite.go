@@ -14,12 +14,13 @@ import (
 	"github.com/beevik/etree"
 )
 
-// Edit replaces the supplied fields. Omit both title strings to edit only
-// authors. A nil Authors slice preserves authors, an empty slice clears them.
+// Edit replaces the supplied fields. Omit both title strings to keep the title.
+// Nil slices preserve existing values and empty slices clear them.
 // Omitted sort values default to the corresponding display names.
 type Edit struct {
 	Title, TitleSort string
 	Authors          []Author
+	Series           []Series
 }
 
 // Rewrite writes a replacement EPUB into an empty, read/write staging file.
@@ -43,13 +44,18 @@ func Rewrite(ctx context.Context, src io.ReaderAt, size int64, dst *os.File, edi
 	if err != nil {
 		return err
 	}
-	if edit.Title != "" || edit.TitleSort != "" || edit.Authors == nil {
+	if edit.Title != "" || edit.TitleSort != "" || (edit.Authors == nil && edit.Series == nil) {
 		if err := p.setTitle(edit.Title, edit.TitleSort); err != nil {
 			return err
 		}
 	}
 	if edit.Authors != nil {
 		if err := p.setAuthors(edit.Authors); err != nil {
+			return err
+		}
+	}
+	if edit.Series != nil {
+		if err := p.setSeries(edit.Series); err != nil {
 			return err
 		}
 	}
