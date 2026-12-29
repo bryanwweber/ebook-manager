@@ -24,18 +24,23 @@ type Info struct {
 // It does not validate individual edits or read chapter and image payloads.
 // Call Validate before publishing a replacement.
 func Inspect(r io.ReaderAt, size int64) (Info, error) {
-	if size <= 0 || size > MaxSize {
-		return Info{}, errInvalidEPUB
-	}
-	z, err := zip.NewReader(r, size)
-	if err != nil {
-		return Info{}, errInvalidEPUB
-	}
-	p, err := inspectPackage(z)
+	_, p, err := openPackage(r, size)
 	if err != nil {
 		return Info{}, err
 	}
 	return p.Info, nil
+}
+
+func openPackage(r io.ReaderAt, size int64) (*zip.Reader, *packageDocument, error) {
+	if size <= 0 || size > MaxSize {
+		return nil, nil, errInvalidEPUB
+	}
+	z, err := zip.NewReader(r, size)
+	if err != nil {
+		return nil, nil, errInvalidEPUB
+	}
+	p, err := inspectPackage(z)
+	return z, p, err
 }
 
 // Keep the original elements for targeted edits. The catalog extractor
@@ -179,6 +184,12 @@ func onlyChild(e *etree.Element, namespace, tag string) *etree.Element {
 func checkElements(e *etree.Element, ids map[string]*etree.Element) error {
 	attrs := make(map[string]bool)
 	for _, a := range e.Attr {
+		// Go's XML decoder loses the distinction between literal whitespace
+		// and character references. Rewriting either as the other can change
+		// an attribute's meaning in standards-compliant readers.
+		if ids != nil && strings.ContainsAny(a.Value, "\r\n\t") {
+			return errors.New("cannot safely preserve whitespace in EPUB package attributes")
+		}
 		key := a.FullKey()
 		if attrs[key] {
 			return errInvalidEPUB

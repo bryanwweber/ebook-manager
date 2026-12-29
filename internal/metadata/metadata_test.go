@@ -14,9 +14,7 @@ import (
 
 func makeEPUB(t *testing.T, fields, manifest string, cover []byte) []byte {
 	t.Helper()
-	var buf bytes.Buffer
-	w := zip.NewWriter(&buf)
-	for name, data := range map[string][]byte{
+	return zipFiles(t, map[string][]byte{
 		"META-INF/container.xml": []byte(`<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
           <rootfile full-path="OPS/content.opf" media-type="application/oebps-package+xml"/>
         </rootfiles></container>`),
@@ -24,7 +22,14 @@ func makeEPUB(t *testing.T, fields, manifest string, cover []byte) []byte {
           <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">` + fields + `</metadata>
           <manifest>` + manifest + `</manifest></package>`),
 		"images/front cover.png": cover,
-	} {
+	})
+}
+
+func zipFiles(t *testing.T, files map[string][]byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for name, data := range files {
 		f, err := w.Create(name)
 		if err != nil {
 			t.Fatal(err)
@@ -110,6 +115,9 @@ func TestEPUB2(t *testing.T) {
 
 func TestEPUBTitleNamespaces(t *testing.T) {
 	for _, fields := range []string{
+		`<dc:title id="t">The Sea</dc:title>
+		<meta refines="content.opf#%74" property="file-as">Sea, The</meta>
+		<meta refines="chapter.xhtml#t" property="file-as">Other</meta>`,
 		`<ext:title xmlns:ext="urn:extra">Other</ext:title>
 		<dc:title xmlns:ext="urn:extra" opf:file-as="Sea, The" ext:file-as="Keep">The Sea</dc:title>`,
 		`<dc:title xmlns:ext="urn:extra" id="t" ext:id="other">The Sea</dc:title>

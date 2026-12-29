@@ -1,4 +1,4 @@
-// Package epub reads and validates EPUB archives. It works on book data
+// Package epub reads, validates and rewrites EPUB archives. It works on book data
 // independently of catalog storage, display conventions and file publication.
 package epub
 
@@ -7,7 +7,10 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"net/url"
+	"path"
 	"slices"
+	"strings"
 )
 
 const maxXML = 4 << 20
@@ -90,7 +93,29 @@ func ReadPackage(z *zip.Reader) (Package, error) {
 		return pkg, err
 	}
 	pkg.Path = opf
+	for i := range pkg.Metadata.Fields {
+		f := &pkg.Metadata.Fields[i]
+		if id, err := refinementID(opf, f.Refines); err == nil && id != "" {
+			f.Refines = "#" + id
+		}
+	}
 	return pkg, nil
+}
+
+// refinementID resolves a refines URL against the package. An empty ID
+// never targets a package element, even if another resource shares its ID.
+func refinementID(opf, ref string) (string, error) {
+	if !strings.Contains(ref, "#") {
+		return "", nil
+	}
+	u, err := url.Parse(strings.TrimSpace(ref))
+	if err != nil || u.IsAbs() || u.Host != "" || path.IsAbs(u.Path) || u.RawQuery != "" || u.ForceQuery {
+		return "", errors.New("unsupported EPUB refinement URL")
+	}
+	if u.Path != "" && path.Join(path.Dir(opf), u.Path) != opf {
+		return "", nil
+	}
+	return u.Fragment, nil
 }
 
 func readXML(z *zip.Reader, name string, out any) error {
