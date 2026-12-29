@@ -7,12 +7,12 @@ import (
 
 func TestDecimalPosition(t *testing.T) {
 	for input, want := range map[string]string{" ": "", "0": "0", "01.200": "1.2", " 12 ": "12", "0.005": "0.005"} {
-		if got, ok := DecimalPosition(input); !ok || got != want {
+		if got, ok := VolumePosition("2.0", input); !ok || got != want {
 			t.Errorf("%q got %q, %t", input, got, ok)
 		}
 	}
 	for _, input := range []string{"NaN", "-1", "+Inf", "2.3.4", "1e2", "1.", "9007199254740993", "1.00000000000000001"} {
-		if _, ok := DecimalPosition(input); ok {
+		if _, ok := VolumePosition("2.0", input); ok {
 			t.Errorf("accepted %q", input)
 		}
 	}
@@ -42,10 +42,16 @@ func TestSeriesPreservesCollections(t *testing.T) {
 }
 
 func TestRejectUnsafeSeries(t *testing.T) {
+	const legacy = `<p:meta name="calibre:series" content="The Arc"/>`
+	const index = `<p:meta name="calibre:series_index" content="9"/>`
 	for _, tc := range []struct {
 		version, fields string
 		values          []Series
 	}{
+		{"3.0", arc + legacy + index, []Series{{Name: "The Arc"}}},
+		{"3.0", arc + `<p:meta name="calibre:series" content="Other"/>`, []Series{{Name: "The Arc"}}},
+		{"2.0", legacy + `<p:meta name="calibre:series_index" content="9007199254740993"/>`, nil},
+		{"2.0", legacy + `<p:meta name="calibre:series_index" content="5.7.2"/>`, nil},
 		{"2.0", "", []Series{{Name: "A"}, {Name: "B"}}},
 		{"2.0", `<p:meta name="calibre:series" content="A" ext:key="keep"/>`, nil},
 		{"3.0", arc + `<p:link refines="#s" href="keep"/>`, nil},
@@ -66,5 +72,16 @@ func TestRejectUnsafeSeries(t *testing.T) {
 		if after, _ := p.doc.WriteToString(); before != after {
 			t.Fatal("changed rejected edit")
 		}
+	}
+}
+
+func TestNewIssuePosition(t *testing.T) {
+	p := titleFixture(t, "3.0", arc)
+	if err := p.setSeries([]Series{{Name: "The Arc", Position: "1.10"}}); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := p.doc.WriteToString()
+	if !strings.Contains(out, `property="group-position">1.10</p:meta>`) {
+		t.Fatal(out)
 	}
 }

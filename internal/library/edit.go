@@ -185,13 +185,13 @@ func previewEdit(ctx context.Context, tx *sql.Tx, id string, d EditDraft, versio
 		if err := p.checkGroup(ctx, tx, seriesQueries, i, &s.Selection, b.SeriesUses, seen); err != nil {
 			return EditPreview{}, err
 		}
-		pos, ok := epub.DecimalPosition(s.Position)
+		pos, ok := epub.VolumePosition(version, s.Position)
 		if ok {
 			s.Position = pos
 		} else {
 			// Leave an imported negative position untouched on unrelated edits.
 			magnitude, negative := strings.CutPrefix(s.Position, "-")
-			if _, valid := epub.DecimalPosition(magnitude); !negative || !valid || !slices.Contains(b.Draft.Series, *s) {
+			if _, valid := epub.VolumePosition(version, magnitude); !negative || !valid || !slices.Contains(b.Draft.Series, *s) {
 				return EditPreview{}, &FieldError{fmt.Sprintf("series[%d].position", i), "enter a nonnegative decimal without loss of precision"}
 			}
 		}

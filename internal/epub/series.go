@@ -19,9 +19,9 @@ type Series struct {
 
 var errSeries = errors.New("cannot safely edit EPUB series metadata")
 
-// DecimalPosition normalizes a nonnegative volume or an omitted value.
+// decimalPosition normalizes a nonnegative volume or an omitted value.
 // Reject values that cannot round-trip through a float64.
-func DecimalPosition(s string) (string, bool) {
+func decimalPosition(s string) (string, bool) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return "", true
@@ -45,6 +45,21 @@ func DecimalPosition(s string) (string, bool) {
 	}
 	v, err := strconv.ParseFloat(s, 64)
 	return s, err == nil && strconv.FormatFloat(v, 'f', -1, 64) == s
+}
+
+// VolumePosition validates the submitted position for both preview and
+// writing. In EPUB 3, 1.10 can mean issue ten of volume one.
+func VolumePosition(version, input string) (string, bool) {
+	pos, ok := decimalPosition(input)
+	if !ok || version != "3.0" || pos == "" {
+		return pos, ok
+	}
+	raw := strings.TrimSpace(input)
+	if strings.Contains(raw, ".") {
+		return raw, true
+	}
+	_, err := strconv.ParseUint(pos, 10, 32)
+	return pos, err == nil
 }
 
 const (
@@ -157,13 +172,48 @@ func (p *packageDocument) readSeries() (seriesFields, error) {
 		if p.Version != "3.0" || !plainText(e) || name == "" || existing[name].name != nil || attribute(e, "refines") != "" || attribute(c.kind, "scheme") != "" {
 			return seriesFields{}, errSeries
 		}
-		if c.position != nil && strings.Count(c.position.Text(), ".") > 1 {
-			return seriesFields{}, errSeries
+		if c.position != nil {
+			if _, valid := decimalPosition(c.position.Text()); !valid {
+				return seriesFields{}, errSeries
+			}
 		}
 		existing[name] = c
 	}
 
 	return seriesFields{legacy, existing, reserved}, nil
+}
+
+// Calibre fields can be hidden by native series on import. Only treat
+// them as a mirror if they agree with the original publication.
+func (f seriesFields) legacyName() (string, error) {
+	if len(f.legacy) == 0 {
+		return "", nil
+	}
+	name := f.legacy[seriesName]
+	if name == nil {
+		return "", errSeries
+	}
+	prior := strings.TrimSpace(attribute(name, "content"))
+	c, found := f.existing[prior]
+	if prior == "" || (len(f.existing) > 0 && !found) {
+		return "", errSeries
+	}
+	if index := f.legacy[seriesIndex]; index != nil {
+		pos, ok := decimalPosition(attribute(index, "content"))
+		if !ok {
+			return "", errSeries
+		}
+		if found {
+			var native string
+			if c.position != nil {
+				native, _ = decimalPosition(c.position.Text())
+			}
+			if native != pos {
+				return "", errSeries
+			}
+		}
+	}
+	return prior, nil
 }
 
 func (p *packageDocument) setSeries(input []Series) error {
@@ -177,9 +227,9 @@ func (p *packageDocument) setSeries(input []Series) error {
 	legacy, existing := fields.legacy, fields.existing
 	// Keep any existing Calibre mirror attached to the same series even
 	// when the catalog returns memberships in a different order.
-	var prior string
-	if e := legacy[seriesName]; e != nil {
-		prior = strings.TrimSpace(attribute(e, "content"))
+	prior, err := fields.legacyName()
+	if err != nil {
+		return err
 	}
 	mirror := -1
 	values := slices.Clone(input)
@@ -290,25 +340,16 @@ func (p *packageDocument) writeSeries(c collection, s Series, reserved map[strin
 }
 
 func (c collection) volume(version, input string) (string, error) {
-	position, valid := DecimalPosition(input)
+	position, valid := VolumePosition(version, input)
 	if !valid {
 		return "", errSeries
 	}
-	// A dotted EPUB 3 position may encode volume and issue. Preserve
-	// its spelling when an unrelated field changes.
+	// Preserve source spelling when the catalog supplies its numeric form.
 	if c.position != nil {
 		raw := strings.TrimSpace(c.position.Text())
-		old, ok := DecimalPosition(raw)
-		if !ok {
-			return "", errSeries
-		}
+		old, _ := decimalPosition(raw)
 		if old == position && position != "" {
 			position = raw
-		}
-	}
-	if version == "3.0" && position != "" && !strings.Contains(position, ".") {
-		if _, err := strconv.ParseUint(position, 10, 32); err != nil {
-			return "", errSeries
 		}
 	}
 	if position == "" && !simpleField(c.position, "refines", "property") {

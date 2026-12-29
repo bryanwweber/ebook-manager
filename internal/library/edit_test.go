@@ -68,6 +68,10 @@ func TestEditableSnapshot(t *testing.T) {
 	if p, err := db.PreviewEdit(ctx, id, d, "3.0"); err != nil || len(p.Changed) != 0 {
 		t.Fatal(p, err)
 	}
+	d.Series[0].Position = "1.10"
+	if p, err := db.PreviewEdit(ctx, id, d, "3.0"); err != nil || p.After.Series[0].Position != "1.10" {
+		t.Fatal("lost EPUB 3 issue number", p, err)
+	}
 	slices.Reverse(d.Authors)
 	d.Authors[0].Rename = true
 	d.Authors[0].Name = "New & Co."
