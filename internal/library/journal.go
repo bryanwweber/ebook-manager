@@ -22,7 +22,7 @@ import (
 func (db *DB) queueEPUBEdit(ctx context.Context, preview EditPreview, version string, operation uuid.UUID, digest [sha256.Size]byte, size int64) error {
 	b := preview.Before
 	replacement := hex.EncodeToString(digest[:])
-	if size <= 0 || size > epub.MaxSize || operation == (uuid.UUID{}) || replacement == b.SHA256 {
+	if size <= 0 || size > epub.MaxSize || operation == (uuid.UUID{}) || (replacement == b.SHA256 && size != b.File.Size) {
 		return errors.New("invalid staged EPUB replacement")
 	}
 	// Drain lookups that have not opened their file yet. After commit the
@@ -79,6 +79,14 @@ func (db *DB) queueEPUBEdit(ctx context.Context, preview EditPreview, version st
 	if _, err := tx.ExecContext(ctx, `UPDATE books SET title=?,title_sort=?,last_modified=?,
 		metadata_revision=metadata_revision+1 WHERE id=?`, d.Title, d.TitleSort, now, b.ID); err != nil {
 		return err
+	}
+	if replacement == b.SHA256 {
+		// Retain the same conflict checks, but never publish a pending row
+		// when the on-disk file already represents the requested edit.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM pending_epub_edits WHERE operation_id=?", operation.String()); err != nil {
+			return err
+		}
+		return tx.Commit()
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE files SET sha256=?,size_bytes=? WHERE id=?", replacement, size, b.File.ID); err != nil {
 		return err

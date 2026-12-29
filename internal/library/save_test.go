@@ -197,3 +197,74 @@ func TestUnrelatedEditPreservesImportedIndex(t *testing.T) {
 		t.Fatal(p.Changed)
 	}
 }
+
+func TestSaveRefusesCollapsedLists(t *testing.T) {
+	ctx := t.Context()
+	db, root, id, _ := editableArchive(t, targetPath, "3.0", `
+		<dc:creator>Jane Doe</dc:creator><dc:creator>JANE DOE</dc:creator>
+		<meta property="belongs-to-collection" id="a">Arc</meta>
+		<meta property="collection-type" refines="#a">series</meta>
+		<meta property="group-position" refines="#a">1.10</meta>
+		<meta property="belongs-to-collection" id="b">ARC</meta>
+		<meta property="collection-type" refines="#b">series</meta>
+		<meta property="group-position" refines="#b">5</meta>`)
+	for _, field := range []string{"authors", "series", "title"} {
+		d, _ := savedBook(t, db, root, id, "3.0")
+		switch field {
+		case "authors":
+			d.Authors = nil
+		case "series":
+			d.Series[0].Position = "2"
+		case "title":
+			d.Title = "Still safe"
+		}
+		p, err := db.PreviewEdit(ctx, id, d, "3.0")
+		checkRecovery(t, err)
+		err = db.SaveEPUB(ctx, root, p)
+		if field == "title" {
+			checkRecovery(t, err)
+		} else if !errors.Is(err, errIncompleteList) {
+			t.Fatal(field, err)
+		}
+	}
+	d, m := savedBook(t, db, root, id, "3.0")
+	if d.Revision != 1 || len(m.Authors) != 2 || len(m.Series) != 2 || m.Series[1].PositionText != "5" {
+		t.Fatal(d, m)
+	}
+}
+
+func TestSaveSeriesSort(t *testing.T) {
+	for _, version := range []string{"2.0", "3.0"} {
+		t.Run(version, func(t *testing.T) {
+			ctx := t.Context()
+			db, root, id, _ := editableArchive(t, targetPath, version)
+			d := EditDraft{Title: "Book", TitleSort: "Book", Series: []SeriesSelection{{Selection: Selection{SortableName: metadata.SortableName{Name: "Journal"}}, Position: "1.10"}}}
+			p, err := db.PreviewEdit(ctx, id, d, version)
+			checkRecovery(t, err)
+			checkRecovery(t, db.SaveEPUB(ctx, root, p))
+			old, err := root.Stat(targetPath)
+			checkRecovery(t, err)
+			_, err = db.Exec("UPDATE book_series SET position_text=NULL")
+			checkRecovery(t, err)
+			d, _ = savedBook(t, db, root, id, version)
+			d.Series[0].Sort = "New sort"
+			d.Series[0].Rename = true
+			p, err = db.PreviewEdit(ctx, id, d, version)
+			checkRecovery(t, err)
+			checkRecovery(t, db.SaveEPUB(ctx, root, p))
+			d, m := savedBook(t, db, root, id, version)
+			if d.Revision != 2 || d.Series[0].Sort != "New sort" || p.After.Series[0].Position != "1.1" {
+				t.Fatal(d, p)
+			}
+			if version == "2.0" {
+				now, err := root.Stat(targetPath)
+				checkRecovery(t, err)
+				if !os.SameFile(old, now) {
+					t.Fatal("catalog-only edit replaced file")
+				}
+			} else if d.Series[0].Position != "1.10" || m.Series[0].PositionText != "1.10" {
+				t.Fatal(d, m)
+			}
+		})
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -25,7 +26,7 @@ func checkRecovery(t *testing.T, err error) {
 	}
 }
 
-func editableArchive(t *testing.T, targetPath, version string) (*DB, *os.Root, string, *bytes.Reader) {
+func editableArchive(t *testing.T, targetPath, version string, fields ...string) (*DB, *os.Root, string, *bytes.Reader) {
 	t.Helper()
 	ctx := t.Context()
 	dir := t.TempDir()
@@ -41,7 +42,7 @@ func editableArchive(t *testing.T, targetPath, version string) (*DB, *os.Root, s
 			<rootfiles><rootfile full-path="book.opf"/></rootfiles></container>`,
 		"book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="` + version + `" unique-identifier="pub">
 			<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-			<dc:identifier id="pub">urn:uuid:book</dc:identifier><dc:title>Book</dc:title><dc:language>en</dc:language>
+			<dc:identifier id="pub">urn:uuid:book</dc:identifier><dc:title>Book</dc:title><dc:language>en</dc:language>` + strings.Join(fields, "") + `
 			</metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest>
 			<spine><itemref idref="ch"/></spine></package>`,
 		"ch.xhtml": "<html><body>Chapter</body></html>",
