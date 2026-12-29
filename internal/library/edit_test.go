@@ -68,6 +68,10 @@ func TestEditableSnapshot(t *testing.T) {
 	if p, err := db.PreviewEdit(ctx, id, d, "3.0"); err != nil || len(p.Changed) != 0 {
 		t.Fatal(p, err)
 	}
+	d.Series[0].Position = "1.10"
+	if p, err := db.PreviewEdit(ctx, id, d, "3.0"); err != nil || p.After.Series[0].Position != "1.10" {
+		t.Fatal("lost EPUB 3 issue number", p, err)
+	}
 	slices.Reverse(d.Authors)
 	d.Authors[0].Rename = true
 	d.Authors[0].Name = "New & Co."
@@ -144,19 +148,6 @@ func TestDraftValidation(t *testing.T) {
 	p, err := db.PreviewEdit(ctx, id, d, "3.0")
 	if err != nil || len(p.Warnings) != 2 || p.After.Series[1].ID != 0 || p.After.Series[1].Position != "" {
 		t.Fatal(p, err)
-	}
-}
-
-func TestDecimalPosition(t *testing.T) {
-	for input, want := range map[string]string{" ": "", "0": "0", "01.200": "1.2", " 12 ": "12", "0.005": "0.005"} {
-		if got, ok := decimalPosition(input); !ok || got != want {
-			t.Errorf("%q got %q, %t", input, got, ok)
-		}
-	}
-	for _, input := range []string{"NaN", "-1", "+Inf", "2.3.4", "1e2", "1.", "9007199254740993", "1.00000000000000001"} {
-		if _, ok := decimalPosition(input); ok {
-			t.Errorf("accepted %q", input)
-		}
 	}
 }
 

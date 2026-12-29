@@ -185,13 +185,13 @@ func previewEdit(ctx context.Context, tx *sql.Tx, id string, d EditDraft, versio
 		if err := p.checkGroup(ctx, tx, seriesQueries, i, &s.Selection, b.SeriesUses, seen); err != nil {
 			return EditPreview{}, err
 		}
-		pos, ok := decimalPosition(s.Position)
+		pos, ok := epub.VolumePosition(version, s.Position)
 		if ok {
 			s.Position = pos
 		} else {
 			// Leave an imported negative position untouched on unrelated edits.
 			magnitude, negative := strings.CutPrefix(s.Position, "-")
-			if _, valid := decimalPosition(magnitude); !negative || !valid || !slices.Contains(b.Draft.Series, *s) {
+			if _, valid := epub.VolumePosition(version, magnitude); !negative || !valid || !slices.Contains(b.Draft.Series, *s) {
 				return EditPreview{}, &FieldError{fmt.Sprintf("series[%d].position", i), "enter a nonnegative decimal without loss of precision"}
 			}
 		}
@@ -277,32 +277,4 @@ func checkName(field string, name, sort *string, stored metadata.SortableName) e
 		}
 	}
 	return nil
-}
-
-// SQLite stores positions as REAL. Reject input that changes when rendered
-// back as a decimal, rather than silently rounding a volume number.
-func decimalPosition(s string) (string, bool) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return "", true
-	}
-	whole, fraction, dot := strings.Cut(s, ".")
-	if whole == "" || (dot && fraction == "") {
-		return "", false
-	}
-	for _, r := range whole + fraction {
-		if r < '0' || r > '9' {
-			return "", false
-		}
-	}
-	whole = strings.TrimLeft(whole, "0")
-	if whole == "" {
-		whole = "0"
-	}
-	s = whole
-	if f := strings.TrimRight(fraction, "0"); f != "" {
-		s += "." + f
-	}
-	v, err := strconv.ParseFloat(s, 64)
-	return s, err == nil && strconv.FormatFloat(v, 'f', -1, 64) == s
 }
