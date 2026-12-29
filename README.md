@@ -87,6 +87,20 @@ when creating a library. It stays with the database across restarts and domain c
 Back up the complete volume with the service stopped to keep the catalog,
 files, covers and receipts together.
 
+### Interrupted EPUB replacements
+
+At startup the service finishes journaled EPUB replacements before serving
+downloads or watching the inbox. It checks the catalog revision, file sizes
+and SHA-256 digests. If the original is still in place, it renames the
+verified staging file over it. If the rename already succeeded, it syncs
+the directory and clears the journal without repeating the edit.
+
+Use one writer and a filesystem that supports atomic same-directory rename
+and directory sync. If recovery fails, leave the hidden staging file and
+database intact. Check the library mount and permissions before restarting.
+If file contents no longer match the journal, restore the library and
+database together from a consistent backup.
+
 ### Catalog upgrade
 
 On first startup with a version 1 or 2 catalog, the service upgrades SQLite to
