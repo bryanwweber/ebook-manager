@@ -18,6 +18,11 @@ func (i *inbox) importEPUB(ctx context.Context, dir *os.Root, name string, previ
 	if previous.info.Size() > epub.MaxSize {
 		return true, errors.New("EPUB exceeds size limit")
 	}
+	imp, err := i.db.BeginImport(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer imp.Close()
 	src, err := dir.Open(name)
 	if err != nil {
 		return false, err
@@ -55,7 +60,7 @@ func (i *inbox) importEPUB(ctx context.Context, dir *os.Root, name string, previ
 		if !existing.IsDir() {
 			return true, errors.New("import destination is occupied")
 		}
-		return true, i.register(ctx, dest)
+		return true, i.register(ctx, imp, dest)
 	} else if !os.IsNotExist(err) {
 		return true, err
 	}
@@ -71,7 +76,7 @@ func (i *inbox) importEPUB(ctx context.Context, dir *os.Root, name string, previ
 		return true, err
 	}
 	relative := filepath.ToSlash(filepath.Join(digest, name))
-	if err := i.registerFile(ctx, staged, relative, size, digest); err != nil {
+	if err := i.registerFile(ctx, imp, staged, relative, size, digest); err != nil {
 		return true, err
 	}
 	slog.Info("Imported EPUB", "file", name)

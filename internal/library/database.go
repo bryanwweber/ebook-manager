@@ -27,7 +27,8 @@ type DB struct {
 	CatalogID string
 	*sql.DB
 	covers      string
-	publication sync.RWMutex
+	writer      chan struct{} // one import, save or startup recovery at a time
+	publication sync.RWMutex  // only protects download lookup through file open
 }
 
 func Open(database, covers string) (*DB, error) {
@@ -44,7 +45,7 @@ func Open(database, covers string) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	library := &DB{DB: db, covers: covers}
+	library := &DB{DB: db, covers: covers, writer: make(chan struct{}, 1)}
 	if err := library.initialize(); err != nil {
 		db.Close()
 		var sqliteErr *sqlite.Error
@@ -59,6 +60,23 @@ func Open(database, covers string) (*DB, error) {
 	}
 	return library, nil
 }
+
+// An import can include a network request, so allow a waiting save to
+// be canceled without waiting for the current writer to finish.
+func (db *DB) beginWrite(ctx context.Context) error {
+	select {
+	case db.writer <- struct{}{}:
+		if err := ctx.Err(); err != nil {
+			db.endWrite()
+			return err
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (db *DB) endWrite() { <-db.writer }
 
 func (db *DB) initialize() error {
 	tx, err := db.Begin()

@@ -2,6 +2,7 @@ package library
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/bryanwweber/ebook-manager/internal/epub"
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
@@ -177,7 +179,10 @@ func TestCompetingSaves(t *testing.T) {
 		go func() { results <- db.SaveEPUB(ctx, root, p) }()
 	}
 	first, second := <-results, <-results
-	if (first == nil) == (second == nil) {
+	if first == nil {
+		first, second = second, first
+	}
+	if !errors.Is(first, ErrEditConflict) || second != nil {
 		t.Fatal(first, second)
 	}
 	d, m := savedBook(t, db, root, id, "3.0")
@@ -269,5 +274,32 @@ func TestSaveSeriesSort(t *testing.T) {
 				t.Fatal(d, m)
 			}
 		})
+	}
+}
+
+func TestImportSerializesWritesButAllowsDownloads(t *testing.T) {
+	ctx := t.Context()
+	db, root, id, _ := editableArchive(t, targetPath, "3.0")
+	p, err := db.PreviewEdit(ctx, id, EditDraft{Title: "Changed"}, "3.0")
+	checkRecovery(t, err)
+	imp, err := db.BeginImport(ctx)
+	checkRecovery(t, err)
+	defer imp.Close()
+	f, _, err := db.OpenDownload(ctx, root, p.Before.File.ID)
+	checkRecovery(t, err)
+	checkRecovery(t, f.Close())
+
+	// A canceled request must leave no stage and must not run later.
+	wait, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	if err := db.SaveEPUB(wait, root, p); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	checkStages(t, db, 0)
+	imp.Close()
+	checkRecovery(t, db.SaveEPUB(ctx, root, p))
+	d, _ := savedBook(t, db, root, id, "3.0")
+	if d.Revision != 1 || d.Title != "Changed" {
+		t.Fatal(d)
 	}
 }

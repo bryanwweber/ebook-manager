@@ -8,17 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"strings"
 	"uuid"
 )
-
-// IsEPUBStageName identifies temporary siblings during a receipt retry.
-// Only a database reservation authorizes removing a file.
-func IsEPUBStageName(name string) bool {
-	raw := strings.TrimSuffix(strings.TrimPrefix(name, ".epub-edit-"), ".tmp")
-	id, err := uuid.Parse(raw)
-	return err == nil && id != (uuid.UUID{}) && name == stageName(id)
-}
 
 // Record the operation before creating even an empty file. After a crash
 // cleanup is proportional to interrupted saves, not the size of the library.

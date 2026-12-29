@@ -24,6 +24,11 @@ var ErrPublicationPending = errors.New("EPUB publication needs recovery")
 // SaveEPUB publishes a reviewed preview. Only changed fields are embedded:
 // import may have matched a different canonical spelling in the catalog.
 func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview) (result error) {
+	if err := db.beginWrite(ctx); err != nil {
+		return err
+	}
+	defer db.endWrite()
+
 	b := p.Before
 	current, err := db.Editable(ctx, b.ID)
 	if err != nil {

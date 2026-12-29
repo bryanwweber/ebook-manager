@@ -6,6 +6,19 @@ DRM-free EPUBs and ACSM tickets. The scratch image runs as UID and GID 10001. It
 a static executable, a CA bundle for HTTPS, empty data directories,
 and the [license notices and matching source](#license).
 
+## Library size and concurrent use
+
+The service is designed for one operator managing hundreds to a few
+thousand books, with occasional metadata edits. Run one process per library.
+It handles one import or save at a time, including the time spent waiting
+for a distributor to fulfill an ACSM ticket. A save waits for an active
+import, and the inbox waits for an active save.
+
+Readers can browse and download during imports and edits. An open download
+finishes with its original bytes. A book being replaced is briefly unavailable
+for new downloads while its replacement is pending. A stale edit must be
+reviewed again if the book or its author or series groups have changed.
+
 ## Browse the catalog
 
 Open `/opds` to choose Recently Added, By Title, By Author, By Series, or
