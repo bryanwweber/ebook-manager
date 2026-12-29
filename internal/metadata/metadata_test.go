@@ -115,6 +115,9 @@ func TestEPUB2(t *testing.T) {
 
 func TestEPUBTitleNamespaces(t *testing.T) {
 	for _, fields := range []string{
+		`<dc:title id="t">The Sea</dc:title>
+		<meta refines="content.opf#%74" property="file-as">Sea, The</meta>
+		<meta refines="chapter.xhtml#t" property="file-as">Other</meta>`,
 		`<ext:title xmlns:ext="urn:extra">Other</ext:title>
 		<dc:title xmlns:ext="urn:extra" opf:file-as="Sea, The" ext:file-as="Keep">The Sea</dc:title>`,
 		`<dc:title xmlns:ext="urn:extra" id="t" ext:id="other">The Sea</dc:title>

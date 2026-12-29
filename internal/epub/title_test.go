@@ -82,6 +82,9 @@ func TestAddTitleSort(t *testing.T) {
 
 func TestRejectAmbiguousTitle(t *testing.T) {
 	for _, fields := range []string{
+		`<d:title id="t">A</d:title><p:meta refines="#%ZZ" property="file-as">Old</p:meta>`,
+		`<d:title id="t">A</d:title><p:meta refines="#t" property="file-as">A</p:meta>
+		<p:meta refines="text.opf#%74" property="file-as">B</p:meta>`,
 		`<title>Legacy</title>`,
 		`<d:title>A</d:title><meta name="calibre:title_sort" content="Legacy"/>`,
 		`<d:title>A</d:title><d:title>B</d:title>`,
@@ -98,6 +101,20 @@ func TestRejectAmbiguousTitle(t *testing.T) {
 		}
 		if got, _ := p.doc.WriteToString(); got != before {
 			t.Fatal("changed ambiguous title")
+		}
+	}
+}
+
+func TestEquivalentTitleReferences(t *testing.T) {
+	const fields = `<d:title id="t">Book</d:title><p:meta refines="text.opf#t" property="file-as">Old</p:meta>`
+	for _, ref := range []string{"text.opf#t", "#%74", "./text%2Eopf#%74"} {
+		p := titleFixture(t, "3.0", strings.Replace(fields, "text.opf#t", ref, 1))
+		if err := p.setTitle("Book", "New"); err != nil {
+			t.Fatal(err)
+		}
+		out, _ := p.doc.WriteToString()
+		if !strings.Contains(out, `refines="`+ref+`" property="file-as">New</p:meta>`) || strings.Count(out, "file-as") != 1 {
+			t.Error(out)
 		}
 	}
 }

@@ -30,8 +30,11 @@ func (p *packageDocument) setTitle(value, sort string) error {
 			return errAmbiguousTitle
 		}
 		// An existing refinement must never become attached to a newly named title.
-		id, local := strings.CutPrefix(attribute(e, "refines"), "#")
-		if local {
+		id, err := refinementID(p.PackagePath, attribute(e, "refines"))
+		if err != nil {
+			return errAmbiguousTitle
+		}
+		if id != "" {
 			reserved[id] = true
 		}
 		if e.Tag == "title" && e.NamespaceURI() == dcNS {
@@ -45,7 +48,7 @@ func (p *packageDocument) setTitle(value, sort string) error {
 			legacy = append(legacy, e)
 		}
 		target := p.ids[id]
-		if !local || target == nil || target.Tag != "title" || target.NamespaceURI() != dcNS {
+		if target == nil || target.Tag != "title" || target.NamespaceURI() != dcNS {
 			continue
 		}
 		switch attribute(e, "property") {
