@@ -97,7 +97,7 @@ func authorCredit(e *etree.Element, refs []*etree.Element) (credit, bool, error)
 func (p *packageDocument) setAuthors(authors []Author) error {
 	refs := make(map[string][]*etree.Element)
 	reserved := make(map[string]bool)
-	var legacy []*etree.Element
+	var legacy *etree.Element
 	fields := p.metadata.ChildElements()
 	for _, e := range fields {
 		if (e.Tag == "meta" || e.Tag == "creator" || e.Tag == "contributor") && e.NamespaceURI() == "" {
@@ -112,14 +112,24 @@ func (p *packageDocument) setAuthors(authors []Author) error {
 			reserved[id] = true
 		}
 		if e.Tag == "meta" && e.NamespaceURI() == opfNS && strings.EqualFold(attribute(e, "name"), "calibre:author_sort") {
-			if id != "" || attribute(e, "property") != "" || attribute(e, "id") != "" || !plainText(e) {
+			if legacy != nil || id != "" || attribute(e, "property") != "" || attribute(e, "id") != "" || !plainText(e) {
 				return errAuthor
 			}
-			legacy = append(legacy, e)
+			if len(authors) == 0 {
+				if strings.TrimSpace(e.Text()) != "" {
+					return errAuthor
+				}
+				for _, a := range e.Attr {
+					if a.FullKey() != "name" && a.FullKey() != "content" {
+						return errAuthor
+					}
+				}
+			}
+			legacy = e
 		}
 	}
 	existing := make(map[string]credit)
-	var first etree.Token
+	var people []*etree.Element
 	for _, e := range fields {
 		if (e.Tag != "creator" && e.Tag != "contributor") || e.NamespaceURI() != dcNS {
 			continue
@@ -136,9 +146,7 @@ func (p *packageDocument) setAuthors(authors []Author) error {
 			return errAuthor
 		}
 		existing[name] = c
-		if first == nil {
-			first = e
-		}
+		people = append(people, e)
 	}
 
 	ordered := make([]credit, len(authors))
@@ -164,53 +172,64 @@ func (p *packageDocument) setAuthors(authors []Author) error {
 		}
 	}
 
-	// Move whole nodes into the requested order at the first author slot.
-	marker := etree.NewElement("marker")
-	p.metadata.InsertChild(first, marker)
 	for _, c := range existing {
-		p.metadata.RemoveChild(c.person)
 		for _, r := range c.refs {
 			p.metadata.RemoveChild(r)
 		}
 	}
+	// Preserve interleaved non-author credits and their display priority.
+	// Remove from the end so preceding indices remain valid.
+	slots := make([]int, len(people))
+	for i := len(people) - 1; i >= 0; i-- {
+		slots[i] = people[i].Index()
+		p.metadata.RemoveChild(people[i])
+	}
+	next := len(p.metadata.Child)
 	for i, c := range ordered {
 		e := c.person
 		if e == nil {
 			e = etree.NewElement("dc:creator")
 			e.CreateAttr("xmlns:dc", dcNS)
 		}
-		p.metadata.InsertChild(marker, e)
+		if i < len(slots) {
+			next = slots[i]
+		}
+		p.metadata.InsertChildAt(next, e)
+		next++
 		e.SetText(authors[i].Name)
-		hasSort := updateSortAttributes(e, sorts[i])
-		if c.sort != nil {
-			c.sort.SetText(sorts[i])
-		}
-		if p.Version == "3.0" && c.sort == nil {
-			p.addSort(e, "author", sorts[i], reserved)
-		} else if p.Version == "2.0" && !hasSort {
-			// A local binding must not change an existing prefix's meaning.
-			prefix := "opf"
-			used := map[string]bool{e.Space: true}
-			for _, a := range e.Attr {
-				used[a.Space] = true
-				if a.Space == "xmlns" {
-					used[a.Key] = true
-				}
-			}
-			for used[prefix] {
-				prefix += "x"
-			}
-			e.CreateAttr("xmlns:"+prefix, opfNS)
-			e.CreateAttr(prefix+":file-as", sorts[i])
-		}
+		p.setAuthorSort(e, c.sort, sorts[i], reserved)
 	}
-	p.metadata.RemoveChild(marker)
-	for _, e := range legacy {
+	if legacy != nil {
 		if len(authors) == 0 {
-			p.metadata.RemoveChild(e)
+			p.metadata.RemoveChild(legacy)
 		} else {
-			e.CreateAttr("content", strings.Join(sorts, " & "))
+			legacy.CreateAttr("content", strings.Join(sorts, " & "))
 		}
 	}
 	return nil
+}
+
+func (p *packageDocument) setAuthorSort(e, refinement *etree.Element, value string, reserved map[string]bool) {
+	hasSort := updateSortAttributes(e, value)
+	if refinement != nil {
+		refinement.SetText(value)
+	}
+	if p.Version == "3.0" && refinement == nil {
+		p.addSort(e, "author", value, reserved)
+	} else if p.Version == "2.0" && !hasSort {
+		// A local binding must not change an existing prefix's meaning.
+		prefix := "opf"
+		used := map[string]bool{e.Space: true}
+		for _, a := range e.Attr {
+			used[a.Space] = true
+			if a.Space == "xmlns" {
+				used[a.Key] = true
+			}
+		}
+		for used[prefix] {
+			prefix += "x"
+		}
+		e.CreateAttr("xmlns:"+prefix, opfNS)
+		e.CreateAttr(prefix+":file-as", value)
+	}
 }

@@ -18,7 +18,7 @@ func TestAuthorIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _ := p.doc.WriteToString()
-	for _, want := range []string{other, linked, `<d:contributor id="b">B</d:contributor><d:creator id="a" ext:key="keep">Alice</d:creator>`,
+	for _, want := range []string{other, linked, `<d:contributor id="b">B</d:contributor>` + other + linked + `<d:creator id="a" ext:key="keep">Alice</d:creator>`,
 		`refines="text.opf#%62" property="file-as">Bee`, `refines="#a" property="file-as">Alice`,
 		`refines="#author-2" property="file-as">C`, `content="Bee &amp; Alice &amp; C"`} {
 		if !strings.Contains(out, want) {
@@ -36,6 +36,9 @@ func TestAuthorIdentity(t *testing.T) {
 
 func TestUnsafeAuthors(t *testing.T) {
 	for _, fields := range []string{
+		`<p:meta name="calibre:author_sort" content="A"/><p:meta name="calibre:author_sort" content="B"/>`,
+		`<p:meta name="calibre:author_sort" content="A" ext:key="keep"/>`,
+		`<p:meta name="calibre:author_sort" content="A">Keep</p:meta>`,
 		`<d:creator>A</d:creator><d:creator>A</d:creator>`,
 		`<d:creator>A<!--keep--></d:creator>`,
 		`<d:creator id="a" p:role="trl">A</d:creator><p:meta refines="#a" property="role">aut</p:meta>`,
@@ -57,5 +60,22 @@ func TestUnsafeAuthors(t *testing.T) {
 		if err := titleFixture(t, "2.0", "").setAuthors(authors); err == nil {
 			t.Error(authors)
 		}
+	}
+}
+
+func TestAuthorSortKeepsCreatorOrder(t *testing.T) {
+	const people = `<d:contributor p:role="aut">A</d:contributor><d:creator p:role="ill">Artist</d:creator><d:creator>B</d:creator>`
+	p := titleFixture(t, "2.0", people)
+	if err := p.setAuthors([]Author{{Name: "A", Sort: "First"}, {Name: "B", Sort: "Second"}}); err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for _, e := range p.metadata.ChildElements() {
+		if e.Tag == "contributor" || e.Tag == "creator" {
+			order = append(order, e.Text())
+		}
+	}
+	if strings.Join(order, ",") != "A,Artist,B" {
+		t.Fatal(order)
 	}
 }
