@@ -185,3 +185,32 @@ func TestJournalClearsMemberships(t *testing.T) {
 		t.Fatal(shared, err)
 	}
 }
+
+func TestJournalPreservesVolumeText(t *testing.T) {
+	for _, position := range []string{"1.10", "4294967296.0", "1.1"} {
+		t.Run(position, func(t *testing.T) {
+			ctx := t.Context()
+			db, id := editCatalog(t)
+			b, err := db.Editable(ctx, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.Draft.Series[0].Position = position
+			p, err := db.PreviewEdit(ctx, id, b.Draft, "3.0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.queueEPUBEdit(ctx, p, "3.0", uuid.New(), sha256.Sum256(nil), 81); err != nil {
+				t.Fatal(err)
+			}
+			b, err = db.Editable(ctx, id)
+			if err != nil || b.Draft.Series[0].Position != position {
+				t.Fatal(b, err)
+			}
+			b.Draft.Title = "Another title"
+			if _, err := db.PreviewEdit(ctx, id, b.Draft, "3.0"); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

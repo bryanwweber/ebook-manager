@@ -19,7 +19,8 @@ type SortableName struct {
 
 type Series struct {
 	SortableName
-	Position *float64
+	Position     *float64
+	PositionText string
 }
 
 type Identifier struct {
@@ -102,6 +103,7 @@ func (m *Metadata) addSeries(name, sort, position string) {
 	s := Series{SortableName: SortableName{name, sort}}
 	if n, err := strconv.ParseFloat(position, 64); err == nil && !math.IsInf(n, 0) && !math.IsNaN(n) {
 		s.Position = &n
+		s.PositionText = position
 	}
 	m.Series = append(m.Series, s)
 }

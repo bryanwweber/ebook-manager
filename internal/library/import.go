@@ -7,9 +7,11 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"strconv"
 	"time"
 	"uuid"
 
+	"github.com/bryanwweber/ebook-manager/internal/epub"
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
@@ -77,8 +79,14 @@ func (db *DB) AddBook(ctx context.Context, m metadata.Metadata, f File, digest s
 		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO book_series(book_id,series_id,position)
-            VALUES(?,?,?) ON CONFLICT DO NOTHING`, id, key, series.Position); err != nil {
+		// Retain dotted positions when available. Old catalogs and imports
+		// without a usable spelling fall back to the numeric value.
+		text, valid := epub.VolumePosition("3.0", series.PositionText)
+		if n, err := strconv.ParseFloat(text, 64); !valid || err != nil || series.Position == nil || n != *series.Position {
+			text = ""
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO book_series(book_id,series_id,position,position_text)
+            VALUES(?,?,?,NULLIF(?,'')) ON CONFLICT DO NOTHING`, id, key, series.Position, text); err != nil {
 			return err
 		}
 	}

@@ -215,7 +215,7 @@ func TestCatalogNavigation(t *testing.T) {
  INSERT INTO authors(id,name,sort_name) VALUES (1,'Alice Z','Z, Alice'),(2,'Bob A','A, Bob');
  INSERT INTO book_authors VALUES ('a',1,0),('a',2,1),('b',1,0),('d',2,0);
  INSERT INTO series(id,name,sort_name) VALUES (1,'Wind & Rain','Wind & Rain');
- INSERT INTO book_series VALUES ('a',1,NULL),('b',1,2),('c',1,1.5);
+ INSERT INTO book_series(book_id,series_id,position) VALUES ('a',1,NULL),('b',1,2),('c',1,1.5);
  UPDATE books SET rating=9 WHERE id='a';
  UPDATE books SET rating=10 WHERE id='b';`); err != nil {
 		t.Fatal(err)

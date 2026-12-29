@@ -86,7 +86,14 @@ func (db *DB) initialize() error {
 				return err
 			}
 		}
+		fallthrough
 	case 2:
+		// Preserve the submitted spelling separately from numeric OPDS order.
+		if _, err := tx.Exec(`ALTER TABLE book_series ADD COLUMN position_text TEXT;
+			PRAGMA user_version = 3;`); err != nil {
+			return err
+		}
+	case 3:
 	default:
 		return fmt.Errorf("unsupported library schema version %d", version)
 	}

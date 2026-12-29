@@ -133,7 +133,8 @@ func replaceSeries(ctx context.Context, tx *sql.Tx, book string, series []Series
 			}
 			pos.Valid = true
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO book_series(book_id,series_id,position) VALUES(?,?,?)", book, id, pos); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO book_series(book_id,series_id,position,position_text)
+			VALUES(?,?,?,NULLIF(?,''))`, book, id, pos, s.Position); err != nil {
 			return err
 		}
 	}
