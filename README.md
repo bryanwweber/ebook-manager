@@ -38,15 +38,8 @@ ignoring case.
 
 ## Inspect EPUB metadata on a phone
 
-The optional editor is **read only** in this release. It has no built-in
-login. Before enabling it, restrict both `/manage` and everything under
-`/manage/` to a trusted network or an authenticated reverse proxy. Prevent
-direct access to the backend when relying on proxy authentication. This
-includes the import status endpoint. Search terms appear in URLs and may
-be recorded in browser history and proxy logs.
-
-Set `EBOOK_EDITOR=true` and restart the service. Open `/manage/` on the
-same host as OPDS. Search by title, author or series, then select a book
+Open `/manage/` on the same host as OPDS. The editor is **read only**
+in this release. Search by title, author or series, then select a book
 to check the catalog's title, author order, series positions and sort names.
 The values come from SQLite and can reflect spelling choices made during
 import. PDF-only entries are omitted. OPDS contains no management links.
@@ -113,9 +106,11 @@ docker volume inspect "$volume" >/dev/null &&
 Restart the service with the same volume. If you override the container
 user, grant that UID and GID write access instead.
 
-There is no built-in authentication. Use a trusted network or an
-authenticated reverse proxy for remote readers. The feed uses root-relative links
-(`/opds` and `/books/…`), so serve both paths on the same host.
+The service has no built-in authentication. Protect the entire host with
+the same authenticated reverse proxy, including `/opds`, `/books/` and
+`/manage/`. Keep the backend private so clients cannot bypass the proxy.
+Search terms appear in URLs and may be recorded in browser history and
+proxy logs.
 
 The service assigns a [catalog UUID](internal/library/schema.sql)
 when creating a library. It stays with the database across restarts and domain changes.
@@ -273,7 +268,6 @@ memory.
 | `EBOOK_DATABASE` | `/data/library/library.db` | `data/library/library.db` |
 | `EBOOK_COVERS` | `/data/library/covers` | `data/library/covers` |
 | `EBOOK_ACTIVATION` | `/run/ebook-manager/activation` | `~/.config/ebook-manager/activation` |
-| `EBOOK_EDITOR` | `false` | `false` |
 | `EBOOK_POLL_SECONDS` | `5` | `5` |
 
 The service reads these settings at startup. `EBOOK_LIBRARY` holds book files,

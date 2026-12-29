@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"uuid"
@@ -13,39 +12,19 @@ import (
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
-func TestEditorOptIn(t *testing.T) {
-	dir := t.TempDir()
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
+func TestEditorRoutes(t *testing.T) {
+	h := handler(t, t.TempDir())
+	for _, path := range []string{"/manage/", "/manage/library.css", "/manage/status.js", "/manage/importing"} {
+		w := get(h, path)
+		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+			t.Fatal(path, w)
+		}
 	}
-	defer root.Close()
-	db := openDB(t, dir)
-	for _, value := range []string{"", "false", "true", "yes"} {
-		t.Setenv("EBOOK_EDITOR", value)
-		cfg, err := loadConfig()
-		if (err != nil) != (value == "yes") || cfg.editor != (value == "true") {
-			t.Fatal(value, cfg.editor, err)
-		}
-		h := routes(root, db, cfg.editor)
-		for _, path := range []string{"/manage/", "/manage/library.css", "/manage/status.js", "/manage/importing"} {
-			w := get(h, path)
-			if !cfg.editor {
-				if w.Code != 404 {
-					t.Fatal(value, path, w.Code)
-				}
-				continue
-			}
-			if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
-				t.Fatal(path, w)
-			}
-		}
-		if w := get(h, "/opds"); w.Code != 200 || strings.Contains(w.Body.String(), "/manage") {
-			t.Fatal(w)
-		}
-		if w := get(h, "/%6danage/"); w.Code != 404 {
-			t.Fatal(w)
-		}
+	if w := get(h, "/opds"); w.Code != 200 || strings.Contains(w.Body.String(), "/manage") {
+		t.Fatal(w)
+	}
+	if w := get(h, "/%6danage/"); w.Code != 404 {
+		t.Fatal(w)
 	}
 }
 

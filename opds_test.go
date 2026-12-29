@@ -42,7 +42,7 @@ func handler(t *testing.T, dir string) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { root.Close() })
-	return routes(root, openDB(t, dir), false)
+	return routes(root, openDB(t, dir))
 }
 
 func get(h http.Handler, url string) *httptest.ResponseRecorder {
