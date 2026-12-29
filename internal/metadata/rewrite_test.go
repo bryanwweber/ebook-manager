@@ -100,3 +100,35 @@ func checkArchive(t *testing.T, src, data []byte, version string) {
 		t.Fatal("changed unrelated compressed data")
 	}
 }
+
+func TestAuthorRoundTrip(t *testing.T) {
+	for _, version := range []string{"2.0", "3.0"} {
+		t.Run(version, func(t *testing.T) {
+			src := editableEPUB(t, version)
+			want := extract(t, "epub", src)
+			ada := epub.Author{Name: "Ada Doe", Sort: "Doe, Ada"}
+			lee := epub.Author{Name: "李 明", Sort: "李, 明"}
+			for _, authors := range [][]epub.Author{{lee, ada}, {ada, lee}, {}, {lee}} {
+				dst, err := os.CreateTemp(t.TempDir(), "*.epub")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer dst.Close()
+				if err := epub.Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), dst, epub.Edit{Authors: authors}); err != nil {
+					t.Fatal(err)
+				}
+				src, err = io.ReadAll(dst)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want.Authors = nil
+				for _, a := range authors {
+					want.Authors = append(want.Authors, SortableName{a.Name, a.Sort})
+				}
+				if got := extract(t, "epub", src); !reflect.DeepEqual(got, want) {
+					t.Fatalf("got %+v, want %+v", got, want)
+				}
+			}
+		})
+	}
+}
