@@ -91,6 +91,9 @@ func run(ctx context.Context, addr string) error {
 		return err
 	}
 	defer root.Close()
+	if err := db.RecoverEPUBEdits(ctx, root); err != nil {
+		return err
+	}
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
