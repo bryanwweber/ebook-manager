@@ -36,6 +36,26 @@ In KOReader, open the catalog menu and choose **Search**. Search matches
 part of a title, author name, or series name across the entire library,
 ignoring case.
 
+## Inspect EPUB metadata on a phone
+
+The optional editor is **read only** in this release. It has no built-in
+login. Before enabling it, restrict both `/manage` and everything under
+`/manage/` to a trusted network or an authenticated reverse proxy. Prevent
+direct access to the backend when relying on proxy authentication. This
+includes the import status endpoint. Search terms appear in URLs and may
+be recorded in browser history and proxy logs.
+
+Set `EBOOK_EDITOR=true` and restart the service. Open `/manage/` on the
+same host as OPDS. Search by title, author or series, then select a book
+to check the catalog's title, author order, series positions and sort names.
+The values come from SQLite and can reflect spelling choices made during
+import. PDF-only entries are omitted. OPDS contains no management links.
+
+During imports, browsing remains available. With JavaScript enabled the
+page checks import status on return and every 15 seconds while visible.
+Use **Refresh** in the import notice to check sooner. Without JavaScript,
+reload the page for current status.
+
 ## Run with Docker
 
 SQLite is the catalog. The service creates `library.db` on first startup and
@@ -253,6 +273,7 @@ memory.
 | `EBOOK_DATABASE` | `/data/library/library.db` | `data/library/library.db` |
 | `EBOOK_COVERS` | `/data/library/covers` | `data/library/covers` |
 | `EBOOK_ACTIVATION` | `/run/ebook-manager/activation` | `~/.config/ebook-manager/activation` |
+| `EBOOK_EDITOR` | `false` | `false` |
 | `EBOOK_POLL_SECONDS` | `5` | `5` |
 
 The service reads these settings at startup. `EBOOK_LIBRARY` holds book files,

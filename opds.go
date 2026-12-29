@@ -181,8 +181,11 @@ func catalog(r *http.Request, db *library.DB) (feed, string, error) {
 	return f, typ, nil
 }
 
-func routes(root *os.Root, db *library.DB) http.Handler {
+func routes(root *os.Root, db *library.DB, editor bool) http.Handler {
 	mux := http.NewServeMux()
+	if editor {
+		mux.Handle("/manage/", editorHandler(db))
+	}
 	serveCatalog := func(w http.ResponseWriter, r *http.Request) {
 		f, typ, err := catalog(r, db)
 		if errors.Is(err, sql.ErrNoRows) {

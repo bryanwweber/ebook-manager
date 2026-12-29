@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{if .Book}}{{.Book.Draft.Title}}{{else}}EPUB library{{end}} · Ebook Manager</title>
+  <link rel="stylesheet" href="/manage/library.css">
+  <script defer src="/manage/status.js"></script>
+</head>
+<body>
+<header>
+  <a href="/manage/" class="brand">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M2 4h5v20H2zM10 7h4v17h-4zM16 5l5-1 5 19-5 1zM2 9h5m3 11h4m6-1 5-1"/>
+    </svg>Ebook Manager
+  </a>
+  <span class="badge">Read only</span>
+</header>
+<main>
+  <div id="activity" {{if not .Importing}}hidden{{end}}>
+    <span role="status" id="message">{{if .Importing}}Import in progress. You can still browse.{{end}}</span>
+    <button id="refresh" type="button" hidden>Refresh</button>
+  </div>
+  {{if .Book}}
+  <a class="back" href="/manage/?q={{.Query}}&amp;page={{.Page}}">← Back to library</a>
+  {{with .Book.Draft}}
+  <p class="label">Catalog metadata</p>
+  <h1 dir="auto">{{.Title}}</h1>
+  <p class="sort">Sort title <bdi>{{.TitleSort}}</bdi></p>
+  <h2>Authors</h2>
+  <ol>
+  {{range .Authors}}
+    <li><strong><bdi>{{.Name}}</bdi></strong><p class="sort">Sort name <bdi>{{.Sort}}</bdi></p></li>
+  {{else}}<li class="empty">No authors recorded</li>{{end}}
+  </ol>
+  <h2>Series</h2>
+  <ul>
+  {{range .Series}}
+    <li><strong><bdi>{{.Name}}</bdi></strong><p class="sort">Sort name <bdi>{{.Sort}}</bdi></p>
+      <p class="sort">Volume <bdi>{{if .Position}}{{.Position}}{{else}}Unnumbered{{end}}</bdi></p></li>
+  {{else}}<li class="empty">No series recorded</li>{{end}}
+  </ul>
+  {{end}}
+  {{else}}
+  <h1>EPUB library</h1>
+  <form role="search" action="/manage/" method="get">
+    <input type="search" name="q" value="{{.Query}}" placeholder="Title, author or series" aria-label="Title, author or series">
+    <button>Search</button>
+  </form>
+  <div class="results">
+    <h2>{{.Total}} {{if eq .Total 1}}book{{else}}books{{end}}</h2>
+    {{if .Query}}<a href="/manage/">Clear search</a>{{end}}
+  </div>
+  <ul class="books">
+    {{range .Books}}
+    <li><a href="/manage/books/{{.ID}}?q={{$.Query}}&amp;page={{$.Page}}">
+      <span class="spine" aria-hidden="true"></span>
+      <span><strong dir="auto">{{.Title}}</strong><span class="author" dir="auto">{{or .Authors "Unknown author"}}</span></span>
+      <span class="arrow" aria-hidden="true">›</span>
+    </a></li>
+    {{else}}
+    <li class="empty">{{if .Query}}No EPUBs found. Try a different title, author or series.{{else}}No EPUBs yet. Add a book through the inbox to see it here.{{end}}</li>
+    {{end}}
+  </ul>
+  {{if or .Previous .Next}}
+  <nav aria-label="Library pages">
+    {{if .Previous}}<a rel="prev" href="?q={{.Query}}&amp;page={{.Previous}}">← Previous</a>{{end}}
+    <span>Page {{.Page}}</span>
+    {{if .Next}}<a rel="next" href="?q={{.Query}}&amp;page={{.Next}}">Next →</a>{{end}}
+  </nav>
+  {{end}}
+  {{end}}
+</main>
+</body>
+</html>

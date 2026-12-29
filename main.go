@@ -23,6 +23,7 @@ import (
 )
 
 type config struct {
+	editor                                       bool
 	inbox, library, database, covers, activation string
 	interval                                     time.Duration
 }
@@ -40,8 +41,13 @@ func loadConfig() (config, error) {
 	if err != nil || math.IsNaN(seconds) || math.IsInf(seconds, 0) || interval <= 0 {
 		return config{}, errors.New("EBOOK_POLL_SECONDS must be positive, finite and representable as a duration")
 	}
+	editor := env("EBOOK_EDITOR", "false")
+	if editor != "false" && editor != "true" {
+		return config{}, errors.New("EBOOK_EDITOR must be true or false")
+	}
 	root := env("EBOOK_LIBRARY", "data/library")
 	cfg := config{
+		editor:     editor == "true",
 		inbox:      env("EBOOK_INBOX", "data/inbox"),
 		library:    root,
 		database:   env("EBOOK_DATABASE", filepath.Join(root, "library.db")),
@@ -98,7 +104,7 @@ func run(ctx context.Context, addr string) error {
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Handler: routes(root, db), ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Handler: routes(root, db, cfg.editor), ReadHeaderTimeout: 10 * time.Second}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	worker := inbox{cfg: cfg, db: db, fulfill: adept.Fulfill}

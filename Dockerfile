@@ -3,6 +3,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
+COPY editor/ ./editor/
 COPY internal/adept/*.go ./internal/adept/
 COPY internal/epub/*.go ./internal/epub/
 COPY internal/metadata/*.go ./internal/metadata/
@@ -12,7 +13,7 @@ RUN go mod vendor && \
     mkdir -p /data/inbox /data/library
 COPY LICENSE NOTICE Dockerfile .dockerignore ./
 # Ship the exact application and dependency sources used for this binary.
-RUN tar -czf /source.tar.gz LICENSE NOTICE Dockerfile .dockerignore go.mod go.sum *.go internal vendor
+RUN tar -czf /source.tar.gz LICENSE NOTICE Dockerfile .dockerignore go.mod go.sum *.go editor internal vendor
 
 FROM scratch
 LABEL org.opencontainers.image.licenses="GPL-3.0-only"

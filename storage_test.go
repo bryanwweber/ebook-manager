@@ -90,7 +90,7 @@ func TestSeparateStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	h := routes(root, db)
+	h := routes(root, db, false)
 	items := entries(t, h)
 	if len(items) != 1 || get(h, items[0].Links[0].Href).Body.String() != "book" {
 		t.Fatal("download did not use the configured book root")
