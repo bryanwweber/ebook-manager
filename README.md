@@ -19,6 +19,9 @@ finishes with its original bytes. A book being replaced is briefly unavailable
 for new downloads while its replacement is pending. A stale edit must be
 reviewed again if the book or its author or series groups have changed.
 
+See [the architecture decision on library writes and editor behavior](docs/decisions/0001-library-writes.md)
+for the rationale and planned mobile workflow.
+
 ## Browse the catalog
 
 Open `/opds` to choose Recently Added, By Title, By Author, By Series, or
