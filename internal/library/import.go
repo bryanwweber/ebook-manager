@@ -19,15 +19,20 @@ import (
 // through publication and registration. Call Close on every exit path.
 type Import struct{ db *DB }
 
+// Importing is advisory. A save must still acquire the writer itself.
+func (db *DB) Importing() bool { return db.importing.Load() }
+
 func (db *DB) BeginImport(ctx context.Context) (*Import, error) {
 	if err := db.beginWrite(ctx); err != nil {
 		return nil, err
 	}
+	db.importing.Store(true)
 	return &Import{db: db}, nil
 }
 
 func (i *Import) Close() {
 	if i.db != nil {
+		i.db.importing.Store(false)
 		i.db.endWrite()
 		i.db = nil
 	}

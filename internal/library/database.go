@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"uuid"
 
 	"modernc.org/sqlite"
@@ -27,6 +28,7 @@ type DB struct {
 	CatalogID string
 	*sql.DB
 	covers      string
+	importing   atomic.Bool
 	writer      chan struct{} // one import, save or startup recovery at a time
 	publication sync.RWMutex  // only protects download lookup through file open
 }
