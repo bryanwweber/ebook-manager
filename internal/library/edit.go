@@ -187,7 +187,11 @@ func previewEdit(ctx context.Context, tx *sql.Tx, id string, d EditDraft, versio
 		}
 		pos, ok := epub.VolumePosition(version, s.Position)
 		if ok {
-			s.Position = pos
+			// An imported EPUB 2 index may still have trailing zeros.
+			// Editing a different field must not trigger a series rewrite.
+			if version != "2.0" || !slices.Contains(b.Draft.Series, *s) {
+				s.Position = pos
+			}
 		} else {
 			// Leave an imported negative position untouched on unrelated edits.
 			magnitude, negative := strings.CutPrefix(s.Position, "-")

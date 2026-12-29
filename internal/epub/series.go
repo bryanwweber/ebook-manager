@@ -15,6 +15,9 @@ import (
 // EPUB 2 can store one series and its position, but not a separate sort.
 type Series struct {
 	Name, Sort, Position, Original string
+	// ExactPosition distinguishes a deliberate change such as 1.10 to 1.1
+	// from an unchanged position loaded from a numeric-only catalog.
+	ExactPosition bool
 }
 
 var errSeries = errors.New("cannot safely edit EPUB series metadata")
@@ -253,7 +256,7 @@ func (p *packageDocument) setSeries(input []Series) error {
 		}
 		delete(existing, key)
 		matched[i] = c
-		position, err := c.volume(p.Version, s.Position)
+		position, err := c.volume(p.Version, s)
 		if err != nil {
 			return err
 		}
@@ -339,13 +342,13 @@ func (p *packageDocument) writeSeries(c collection, s Series, reserved map[strin
 	c.position.SetText(s.Position)
 }
 
-func (c collection) volume(version, input string) (string, error) {
-	position, valid := VolumePosition(version, input)
+func (c collection) volume(version string, s Series) (string, error) {
+	position, valid := VolumePosition(version, s.Position)
 	if !valid {
 		return "", errSeries
 	}
 	// Preserve source spelling when the catalog supplies its numeric form.
-	if c.position != nil {
+	if !s.ExactPosition && c.position != nil {
 		raw := strings.TrimSpace(c.position.Text())
 		old, _ := decimalPosition(raw)
 		if old == position && position != "" {
