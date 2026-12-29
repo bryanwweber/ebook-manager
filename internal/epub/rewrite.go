@@ -107,7 +107,9 @@ func (p *packageDocument) writeArchive(ctx context.Context, src *zip.Reader, dst
 		case "mimetype":
 			continue
 		case p.PackagePath:
-			opf, err := w.CreateHeader(&zip.FileHeader{Name: f.Name, Method: f.Method, Modified: now, Comment: f.Comment})
+			// CreateHeader streams with a data descriptor. Java's streaming
+			// ZIP reader only accepts descriptors on deflated entries.
+			opf, err := w.CreateHeader(&zip.FileHeader{Name: f.Name, Method: zip.Deflate, Modified: now, Comment: f.Comment})
 			if err != nil {
 				return err
 			}
@@ -128,9 +130,33 @@ func (p *packageDocument) writeArchive(ctx context.Context, src *zip.Reader, dst
 }
 
 func (p *packageDocument) setModified(now time.Time) error {
+	// EPUB vocabulary prefixes are declared on the package independently
+	// of XML namespaces. An explicit binding overrides the reserved one.
+	const terms = "http://purl.org/dc/terms/"
+	bindings := make(map[string]string)
+	prefix := "dcterms"
+	parts := strings.Fields(attribute(p.doc.Root(), "prefix"))
+	for len(parts) > 0 {
+		key, ok := strings.CutSuffix(parts[0], ":")
+		if !ok || key == "" || len(parts) < 2 || bindings[key] != "" {
+			return errors.New("ambiguous EPUB vocabulary prefixes")
+		}
+		bindings[key] = parts[1]
+		if parts[1] == terms {
+			prefix = key
+		}
+		parts = parts[2:]
+	}
+	if bindings["dcterms"] == "" {
+		bindings["dcterms"] = terms
+	}
+	if bindings[prefix] != terms {
+		return errors.New("no safe EPUB modification date prefix")
+	}
 	var modified *etree.Element
 	for _, e := range p.metadata.ChildElements() {
-		if e.Tag != "meta" || e.NamespaceURI() != opfNS || attribute(e, "property") != "dcterms:modified" || attribute(e, "refines") != "" {
+		key, name, _ := strings.Cut(attribute(e, "property"), ":")
+		if e.Tag != "meta" || e.NamespaceURI() != opfNS || bindings[key] != terms || name != "modified" || attribute(e, "refines") != "" {
 			continue
 		}
 		if modified != nil || !plainText(e) {
@@ -140,7 +166,7 @@ func (p *packageDocument) setModified(now time.Time) error {
 	}
 	if modified == nil {
 		modified = p.newMeta()
-		modified.CreateAttr("property", "dcterms:modified")
+		modified.CreateAttr("property", prefix+":modified")
 	}
 	modified.SetText(now.UTC().Format(time.RFC3339))
 	return nil

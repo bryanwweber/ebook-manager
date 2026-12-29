@@ -37,9 +37,14 @@ func TestRewriteModified(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, p, err := openPackage(dst, info.Size())
+		z, p, err := openPackage(dst, info.Size())
 		if err != nil {
 			t.Fatal(err)
+		}
+		for _, f := range z.File {
+			if f.Name == p.PackagePath && f.Method == zip.Store && f.Flags&8 != 0 {
+				t.Fatal("stored package has a data descriptor")
+			}
 		}
 		data, err := p.doc.WriteToString()
 		if err != nil || !strings.Contains(data, resource) || strings.Count(data, "dcterms:modified") != 2 {
@@ -138,5 +143,35 @@ func TestRewriteProtectsSource(t *testing.T) {
 	data, err := io.ReadAll(io.NewSectionReader(f, 0, int64(len(src)+1)))
 	if err != nil || !bytes.Equal(data, src) {
 		t.Fatal("changed original", err)
+	}
+}
+
+func TestModifiedVocabulary(t *testing.T) {
+	const terms = "terms: http://purl.org/dc/terms/"
+	const custom = "dcterms: https://publisher.example/vocab/"
+	const old = `<p:meta property="terms:modified">Old</p:meta>`
+	const other = `<p:meta property="dcterms:modified">Keep</p:meta>`
+	for _, tc := range []struct{ prefix, fields, want string }{
+		{terms, old, "terms:modified"},
+		{custom + " " + terms, other + old, "terms:modified"},
+		{custom + " " + terms, other, "terms:modified"},
+		{terms, old + other, ""},
+		{custom, other, ""},
+	} {
+		p := titleFixture(t, "3.0", tc.fields)
+		p.doc.Root().CreateAttr("prefix", tc.prefix)
+		err := p.setModified(time.Unix(0, 0))
+		if tc.want == "" {
+			if err == nil {
+				t.Error("accepted ambiguous date", tc.prefix)
+			}
+			continue
+		}
+		raw, _ := p.doc.WriteToString()
+		want := `<p:meta property="` + tc.want + `">1970-01-01T00:00:00Z</p:meta>`
+		if err != nil || !strings.Contains(raw, want) || strings.Contains(raw, ">Old<") ||
+			strings.Contains(raw, other) != strings.Contains(tc.fields, other) {
+			t.Error(err, raw)
+		}
 	}
 }
