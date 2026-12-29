@@ -15,9 +15,41 @@ import (
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
+// Import owns the library writer from the first duplicate/receipt check
+// through publication and registration. Call Close on every exit path.
+type Import struct{ db *DB }
+
+func (db *DB) BeginImport(ctx context.Context) (*Import, error) {
+	if err := db.beginWrite(ctx); err != nil {
+		return nil, err
+	}
+	return &Import{db: db}, nil
+}
+
+func (i *Import) Close() {
+	if i.db != nil {
+		i.db.endWrite()
+		i.db = nil
+	}
+}
+
+// AddBook registers a standalone file outside an inbox import.
+func (db *DB) AddBook(ctx context.Context, m metadata.Metadata, f File, digest string) error {
+	i, err := db.BeginImport(ctx)
+	if err != nil {
+		return err
+	}
+	defer i.Close()
+	return i.AddBook(ctx, m, f, digest)
+}
+
 // AddBook commits the book, file and all relationships together.
 // The receipt remains available for a retry if registration fails.
-func (db *DB) AddBook(ctx context.Context, m metadata.Metadata, f File, digest string) error {
+func (i *Import) AddBook(ctx context.Context, m metadata.Metadata, f File, digest string) error {
+	db := i.db
+	if db == nil {
+		return errors.New("import already closed")
+	}
 	id := uuid.New().String()
 	var cover string
 	committed := false

@@ -19,11 +19,16 @@ import (
 // RecoverEPUBEdits runs before starting the inbox or accepting requests.
 // Only the service may write the library while it is running.
 func (db *DB) RecoverEPUBEdits(ctx context.Context, root *os.Root) error {
+	if err := db.beginWrite(ctx); err != nil {
+		return err
+	}
+	defer db.endWrite()
+
 	for {
 		var operation string
 		err := db.QueryRowContext(ctx, "SELECT operation_id FROM pending_epub_edits LIMIT 1").Scan(&operation)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil
+			return db.cleanupStages(ctx, root)
 		}
 		if err != nil {
 			return err
@@ -50,9 +55,7 @@ func (db *DB) finishEPUBEdit(ctx context.Context, root *os.Root, operation strin
 	if err != nil || id == (uuid.UUID{}) || id.String() != operation {
 		return errors.New("invalid operation ID")
 	}
-	// The unique pending row excludes another edit of this file. Do not
-	// hold a SQLite read transaction across hashing and then upgrade it
-	// to a writer while an unrelated import may be committing.
+	// The caller holds the library writer throughout publication.
 	var name string
 	var old, next fileVersion
 	err = db.QueryRowContext(ctx, `SELECT p.relative_path,p.previous_sha256,p.previous_size,

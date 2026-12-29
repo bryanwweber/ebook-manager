@@ -131,14 +131,14 @@ func TestRecoverEPUBEdit(t *testing.T) {
 			if b.Draft.Revision != 1 || len(s) != 2 || s[0].Name != "Arc" || s[0].Position != "1.1" || s[1].Name != "Journal" || s[1].Position != "1.10" {
 				t.Fatal(b)
 			}
-			file, _, _, err := db.download(ctx, b.File.ID)
+			download, err := db.download(ctx, b.File.ID)
 			checkRecovery(t, err)
-			got, err := root.ReadFile(file.Path)
+			got, err := root.ReadFile(download.File.Path)
 			checkRecovery(t, err)
 			if !bytes.Equal(got, want) {
 				t.Fatal("published bytes changed")
 			}
-			m, err := metadata.Extract(bytes.NewReader(got), file.Size, "EPUB")
+			m, err := metadata.Extract(bytes.NewReader(got), download.File.Size, "EPUB")
 			checkRecovery(t, err)
 			if len(m.Series) != 2 || m.Series[0].Name != "Journal" || m.Series[0].PositionText != "1.10" || m.Series[1].Name != "Arc" || m.Series[1].PositionText != "1.1" {
 				t.Fatal(m.Series)

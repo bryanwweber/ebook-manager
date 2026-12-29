@@ -123,7 +123,7 @@ func TestStartWithoutImport(t *testing.T) {
 			t.Fatalf("catalog ID %q, want %q", db.CatalogID, catalogID)
 		}
 		var version int
-		if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 3 {
+		if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 4 {
 			t.Fatalf("startup %d: version %d, error %v", attempt, version, err)
 		}
 		books, err := db.Books(t.Context())

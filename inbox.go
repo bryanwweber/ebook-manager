@@ -123,10 +123,15 @@ func (i *inbox) scan(ctx context.Context) error {
 }
 
 func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) error {
+	imp, err := i.db.BeginImport(ctx)
+	if err != nil {
+		return err
+	}
+	defer imp.Close()
 	dest := filepath.Join(i.cfg.library, fmt.Sprintf("%x", sha256.Sum256(data)))
 	if info, err := os.Lstat(dest); err == nil {
 		if info.IsDir() {
-			if err := i.register(ctx, dest); err != nil {
+			if err := i.register(ctx, imp, dest); err != nil {
 				return err
 			}
 			slog.Info("Book already imported", "ticket", ticket)
@@ -177,7 +182,7 @@ func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) erro
 	if err = os.Rename(work, dest); err != nil {
 		return err
 	}
-	if err := i.register(ctx, dest); err != nil {
+	if err := i.register(ctx, imp, dest); err != nil {
 		return err
 	}
 	slog.Info("Imported book", "ticket", ticket, "book", info.Name())
@@ -185,7 +190,7 @@ func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) erro
 }
 
 // A committed receipt prevents another fulfillment even if SQLite was unavailable.
-func (i *inbox) register(ctx context.Context, dest string) error {
+func (i *inbox) register(ctx context.Context, imp *library.Import, dest string) error {
 	files, err := os.ReadDir(dest)
 	if err != nil {
 		return err
@@ -216,10 +221,10 @@ func (i *inbox) register(ctx context.Context, dest string) error {
 	if exists, err := i.db.HasDigest(ctx, digest); err != nil || exists {
 		return err
 	}
-	return i.registerFile(ctx, f, relative, size, digest)
+	return i.registerFile(ctx, imp, f, relative, size, digest)
 }
 
-func (i *inbox) registerFile(ctx context.Context, f *os.File, relative string, size int64, digest string) error {
+func (i *inbox) registerFile(ctx context.Context, imp *library.Import, f *os.File, relative string, size int64, digest string) error {
 	name := filepath.Base(relative)
 	ext := filepath.Ext(name)
 	file := library.File{Path: relative, Format: strings.ToUpper(ext[1:]), Size: size}
@@ -231,5 +236,5 @@ func (i *inbox) registerFile(ctx context.Context, f *os.File, relative string, s
 	if m.Title == "" {
 		m.Title = strings.TrimSuffix(name, ext)
 	}
-	return i.db.AddBook(ctx, m, file, digest)
+	return imp.AddBook(ctx, m, file, digest)
 }

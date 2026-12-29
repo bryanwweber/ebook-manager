@@ -36,17 +36,21 @@ func (db *DB) queueEPUBEdit(ctx context.Context, preview EditPreview, version st
 	defer tx.Rollback()
 	now := time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
 
-	// Write first so concurrent saves serialize before reading shared groups.
-	// The unique file_id excludes a second operation until recovery finishes.
+	// An import or edit may have changed the reviewed snapshot before
+	// this save acquired the writer. Revalidate it once in the transaction.
+	current, err := previewEdit(ctx, tx, b.ID, preview.After, version)
+	if err != nil {
+		return err
+	}
+	if len(current.Changed) == 0 || !reflect.DeepEqual(current, preview) {
+		return ErrEditConflict
+	}
+	// A prior operation can still be pending if publication failed.
 	result, err := tx.ExecContext(ctx, `INSERT INTO pending_epub_edits
 		(operation_id,book_id,file_id,expected_revision,relative_path,previous_sha256,
 		 previous_size,replacement_sha256,replacement_size,created_at)
-		SELECT ?,b.id,f.id,b.metadata_revision,f.relative_path,f.sha256,f.size_bytes,?,?,?
-		FROM books b JOIN files f ON f.book_id=b.id
-		WHERE b.id=? AND b.metadata_revision=? AND f.id=? AND f.format='EPUB'
-		AND f.relative_path=? AND f.sha256=? AND f.size_bytes=?
-		ON CONFLICT DO NOTHING`, operation.String(), replacement, size, now, b.ID, b.Draft.Revision,
-		b.File.ID, b.File.Path, b.SHA256, b.File.Size)
+		VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`, operation.String(), b.ID, b.File.ID,
+		b.Draft.Revision, b.File.Path, b.SHA256, b.File.Size, replacement, size, now)
 	if err != nil {
 		return err
 	}
@@ -56,15 +60,6 @@ func (db *DB) queueEPUBEdit(ctx context.Context, preview EditPreview, version st
 		return ErrEditConflict
 	}
 
-	// Recompute validation and the change list. A new match or a concurrent
-	// rename can invalidate a previously reviewed selection.
-	current, err := previewEdit(ctx, tx, b.ID, preview.After, version)
-	if err != nil {
-		return err
-	}
-	if len(current.Changed) == 0 || !reflect.DeepEqual(current, preview) {
-		return ErrEditConflict
-	}
 	d := current.After
 	if slices.Contains(current.Changed, "authors") {
 		if err := replaceAuthors(ctx, tx, b.ID, d.Authors); err != nil {
@@ -87,6 +82,10 @@ func (db *DB) queueEPUBEdit(ctx context.Context, preview EditPreview, version st
 			return err
 		}
 		return tx.Commit()
+	}
+	// Transfer ownership to the pending edit in the same transaction.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM epub_stages WHERE operation_id=?", operation.String()); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE files SET sha256=?,size_bytes=? WHERE id=?", replacement, size, b.File.ID); err != nil {
 		return err

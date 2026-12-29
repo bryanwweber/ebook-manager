@@ -2,6 +2,7 @@ package library
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/bryanwweber/ebook-manager/internal/epub"
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
@@ -20,12 +22,12 @@ func savedBook(t *testing.T, db *DB, root *os.Root, id, version string) (EditDra
 	ctx := t.Context()
 	b, err := db.Editable(ctx, id)
 	checkRecovery(t, err)
-	f, title, digest, err := db.OpenDownload(ctx, root, b.File.ID)
+	f, download, err := db.OpenDownload(ctx, root, b.File.ID)
 	checkRecovery(t, err)
 	defer f.Close()
 	data, err := io.ReadAll(f)
 	checkRecovery(t, err)
-	if int64(len(data)) != b.File.Size || title != b.Draft.Title || digest != fmt.Sprintf("%x", sha256.Sum256(data)) || digest != b.SHA256 {
+	if int64(len(data)) != b.File.Size || download.Title != b.Draft.Title || download.SHA256 != fmt.Sprintf("%x", sha256.Sum256(data)) || download.SHA256 != b.SHA256 {
 		t.Fatal("download differs from catalog")
 	}
 	info, err := epub.Inspect(f, b.File.Size)
@@ -35,6 +37,7 @@ func savedBook(t *testing.T, db *DB, root *os.Root, id, version string) (EditDra
 	}
 	m, err := metadata.Extract(f, b.File.Size, "EPUB")
 	checkRecovery(t, err)
+	checkStages(t, db, 0)
 	files, err := os.ReadDir(root.Name() + "/receipt")
 	checkRecovery(t, err)
 	if len(files) != 1 {
@@ -50,7 +53,7 @@ func TestSaveEPUB(t *testing.T) {
 			db, root, id, src := editableArchive(t, targetPath, version)
 			b, err := db.Editable(ctx, id)
 			checkRecovery(t, err)
-			old, _, _, err := db.OpenDownload(ctx, root, b.File.ID)
+			old, _, err := db.OpenDownload(ctx, root, b.File.ID)
 			checkRecovery(t, err)
 			defer old.Close()
 			d := b.Draft
@@ -136,10 +139,11 @@ func TestSaveFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 			if step == "cleanup" {
+				checkStages(t, db, 0)
 				if !errors.Is(err, ErrPublicationPending) {
 					t.Fatal(err)
 				}
-				if _, _, _, err := db.OpenDownload(ctx, root, p.Before.File.ID); !errors.Is(err, sql.ErrNoRows) {
+				if _, _, err := db.OpenDownload(ctx, root, p.Before.File.ID); !errors.Is(err, sql.ErrNoRows) {
 					t.Fatal(err)
 				}
 				_, err = db.Exec("DROP TRIGGER fail")
@@ -153,6 +157,7 @@ func TestSaveFailure(t *testing.T) {
 			}
 			got, err := root.ReadFile(targetPath)
 			checkRecovery(t, err)
+			checkStages(t, db, 0)
 			files, err := os.ReadDir(root.Name() + "/receipt")
 			checkRecovery(t, err)
 			b, err := db.Editable(ctx, id)
@@ -174,7 +179,10 @@ func TestCompetingSaves(t *testing.T) {
 		go func() { results <- db.SaveEPUB(ctx, root, p) }()
 	}
 	first, second := <-results, <-results
-	if (first == nil) == (second == nil) {
+	if first == nil {
+		first, second = second, first
+	}
+	if !errors.Is(first, ErrEditConflict) || second != nil {
 		t.Fatal(first, second)
 	}
 	d, m := savedBook(t, db, root, id, "3.0")
@@ -266,5 +274,32 @@ func TestSaveSeriesSort(t *testing.T) {
 				t.Fatal(d, m)
 			}
 		})
+	}
+}
+
+func TestImportSerializesWritesButAllowsDownloads(t *testing.T) {
+	ctx := t.Context()
+	db, root, id, _ := editableArchive(t, targetPath, "3.0")
+	p, err := db.PreviewEdit(ctx, id, EditDraft{Title: "Changed"}, "3.0")
+	checkRecovery(t, err)
+	imp, err := db.BeginImport(ctx)
+	checkRecovery(t, err)
+	defer imp.Close()
+	f, _, err := db.OpenDownload(ctx, root, p.Before.File.ID)
+	checkRecovery(t, err)
+	checkRecovery(t, f.Close())
+
+	// A canceled request must leave no stage and must not run later.
+	wait, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	if err := db.SaveEPUB(wait, root, p); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	checkStages(t, db, 0)
+	imp.Close()
+	checkRecovery(t, db.SaveEPUB(ctx, root, p))
+	d, _ := savedBook(t, db, root, id, "3.0")
+	if d.Revision != 1 || d.Title != "Changed" {
+		t.Fatal(d)
 	}
 }

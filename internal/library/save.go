@@ -23,7 +23,12 @@ var ErrPublicationPending = errors.New("EPUB publication needs recovery")
 
 // SaveEPUB publishes a reviewed preview. Only changed fields are embedded:
 // import may have matched a different canonical spelling in the catalog.
-func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview) error {
+func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview) (result error) {
+	if err := db.beginWrite(ctx); err != nil {
+		return err
+	}
+	defer db.endWrite()
+
 	b := p.Before
 	current, err := db.Editable(ctx, b.ID)
 	if err != nil {
@@ -32,12 +37,12 @@ func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview) error 
 	if len(p.Changed) == 0 || !reflect.DeepEqual(current, b) {
 		return ErrEditConflict
 	}
-	src, _, digest, err := db.OpenDownload(ctx, root, b.File.ID)
+	src, download, err := db.OpenDownload(ctx, root, b.File.ID)
 	if err != nil {
 		return err
 	}
 	defer src.Close()
-	if digest != b.SHA256 {
+	if download.SHA256 != b.SHA256 {
 		return ErrEditConflict
 	}
 	info, err := epub.Inspect(src, b.File.Size)
@@ -68,15 +73,14 @@ func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview) error 
 	size := b.File.Size
 	discard := false
 	if !catalogOnly {
-		stage := stageName(op)
-		dst, err := dir.OpenFile(stage, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+		dst, err := db.createStage(ctx, dir, op, b.File)
 		if err != nil {
 			return err
 		}
 		discard = true
 		defer func() {
 			if discard {
-				dir.Remove(stage)
+				result = errors.Join(result, db.discardStage(context.WithoutCancel(ctx), dir, op))
 			}
 		}()
 		sum, size, err = stageReplacement(ctx, src, b.File.Size, dst, edit)

@@ -48,7 +48,7 @@ func TestMigrateCatalogAndReuseCanonicalGroups(t *testing.T) {
 	}
 	defer db.Close()
 	var version, revision int
-	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 3 {
+	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 4 {
 		t.Fatalf("schema version %d, error %v", version, err)
 	}
 	var digest string

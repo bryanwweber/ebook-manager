@@ -210,7 +210,7 @@ func routes(root *os.Root, db *library.DB) http.Handler {
 			http.Error(w, "Invalid book ID", http.StatusUnprocessableEntity)
 			return
 		}
-		file, title, digest, err := db.OpenDownload(r.Context(), root, id.String())
+		file, download, err := db.OpenDownload(r.Context(), root, id.String())
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
@@ -225,8 +225,8 @@ func routes(root *os.Root, db *library.DB) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("ETag", strconv.Quote(digest))
-		name := strings.NewReplacer("/", "_", "\\", "_").Replace(title) + ext
+		w.Header().Set("ETag", strconv.Quote(download.SHA256))
+		name := strings.NewReplacer("/", "_", "\\", "_").Replace(download.Title) + ext
 		w.Header().Set("Content-Type", mediaTypes[ext])
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 		http.ServeContent(w, r, name, time.Time{}, file)
