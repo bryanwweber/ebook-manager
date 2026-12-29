@@ -18,7 +18,7 @@ func nameKey(s string) string {
 // SQLite parameters bind values, not table names. Select a complete set
 // of fixed statements for each kind of group.
 type groupQueries struct {
-	kind, byID, duplicate, match, insert, allNames, setKey string
+	kind, byID, duplicate, match, insert, rename, allNames, setKey string
 }
 
 var authorQueries = groupQueries{
@@ -27,6 +27,7 @@ var authorQueries = groupQueries{
 	duplicate: "SELECT EXISTS(SELECT 1 FROM authors WHERE name_key=? AND id<>?)",
 	match:     "SELECT count(*),coalesce(min(id),0) FROM authors WHERE name_key=?",
 	insert:    "INSERT INTO authors(name,sort_name,name_key) VALUES(?,?,?)",
+	rename:    "UPDATE authors SET name=?,sort_name=?,name_key=? WHERE id=?",
 	allNames:  "SELECT id,name FROM authors",
 	setKey:    "UPDATE authors SET name_key=? WHERE id=?",
 }
@@ -37,6 +38,7 @@ var seriesQueries = groupQueries{
 	duplicate: "SELECT EXISTS(SELECT 1 FROM series WHERE name_key=? AND id<>?)",
 	match:     "SELECT count(*),coalesce(min(id),0) FROM series WHERE name_key=?",
 	insert:    "INSERT INTO series(name,sort_name,name_key) VALUES(?,?,?)",
+	rename:    "UPDATE series SET name=?,sort_name=?,name_key=? WHERE id=?",
 	allNames:  "SELECT id,name FROM series",
 	setKey:    "UPDATE series SET name_key=? WHERE id=?",
 }

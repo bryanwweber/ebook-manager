@@ -86,7 +86,7 @@ func readEditable(ctx context.Context, tx *sql.Tx, id string) (EditableBook, err
 		return EditableBook{}, err
 	}
 
-	rows, err = tx.QueryContext(ctx, `SELECT s.id,s.name,s.sort_name,bs.position,
+	rows, err = tx.QueryContext(ctx, `SELECT s.id,s.name,s.sort_name,bs.position,coalesce(bs.position_text,''),
 		(SELECT count(*) FROM book_series WHERE series_id=s.id)
 		FROM book_series bs JOIN series s ON s.id=bs.series_id
 		WHERE bs.book_id=? ORDER BY s.id`, id)
@@ -98,10 +98,10 @@ func readEditable(ctx context.Context, tx *sql.Tx, id string) (EditableBook, err
 		var s SeriesSelection
 		var uses int
 		var position sql.NullFloat64
-		if err := rows.Scan(&s.ID, &s.Name, &s.Sort, &position, &uses); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Sort, &position, &s.Position, &uses); err != nil {
 			return EditableBook{}, err
 		}
-		if position.Valid {
+		if position.Valid && s.Position == "" {
 			s.Position = strconv.FormatFloat(position.Float64, 'f', -1, 64)
 		}
 		d.Series = append(d.Series, s)

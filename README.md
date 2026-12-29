@@ -89,10 +89,14 @@ files, covers and receipts together.
 
 ### Catalog upgrade
 
-On first startup with a version 1 catalog, the service upgrades SQLite to
-version 2 in a single transaction. Back up the stopped service before
-upgrading. Older releases cannot open a version 2 catalog. To roll back,
+On first startup with a version 1 or 2 catalog, the service upgrades SQLite to
+version 3 in a single transaction. Back up the stopped service before
+upgrading. Older releases cannot open a version 3 catalog. To roll back,
 restore the matching backup with the service stopped.
+
+Version 3 records the original text of dotted series positions such as
+`1.10` alongside the numeric value used for sorting. Older rows retain
+their numeric positions. The migration does not rescan book files.
 
 The upgrade preserves book IDs, files and existing groups. New imports
 reuse an author or series when exactly one name matches after Unicode

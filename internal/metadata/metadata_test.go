@@ -72,7 +72,7 @@ func TestEPUB3(t *testing.T) {
         <dc:identifier>urn:uuid:abc</dc:identifier>
         <meta property="belongs-to-collection" id="s">Sky</meta>
         <meta refines="#s" property="collection-type">series</meta>
-        <meta refines="#s" property="group-position">1.5</meta>
+        <meta refines="#s" property="group-position">1.50</meta>
         <meta property="belongs-to-collection" id="unrelated">My shelf</meta>
         <meta property="belongs-to-collection" id="s2">Universe</meta>
         <meta refines="#s2" property="collection-type">series</meta>
@@ -88,7 +88,7 @@ func TestEPUB3(t *testing.T) {
 	if !slices.Equal(m.Identifiers, []Identifier{{"isbn", "9780000000002"}, {"uuid", "abc"}}) {
 		t.Fatal(m)
 	}
-	if len(m.Series) != 2 || m.Series[0].Name != "Sky" || *m.Series[0].Position != 1.5 || *m.Series[1].Position != 0 {
+	if len(m.Series) != 2 || m.Series[0].Name != "Sky" || *m.Series[0].Position != 1.5 || m.Series[0].PositionText != "1.50" || *m.Series[1].Position != 0 {
 		t.Fatal(m)
 	}
 	if m.CoverExt != ".png" || !bytes.Equal(m.Cover, cover.Bytes()) {

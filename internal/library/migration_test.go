@@ -48,7 +48,7 @@ func TestMigrateCatalogAndReuseCanonicalGroups(t *testing.T) {
 	}
 	defer db.Close()
 	var version, revision int
-	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 2 {
+	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 3 {
 		t.Fatalf("schema version %d, error %v", version, err)
 	}
 	var digest string
@@ -63,9 +63,15 @@ func TestMigrateCatalogAndReuseCanonicalGroups(t *testing.T) {
 		t.Fatalf("migrated catalog %q, revision %d, digest %q", db.CatalogID, revision, digest)
 	}
 
+	book, err := db.Editable(ctx, "old")
+	if err != nil || len(book.Draft.Series) != 1 || book.Draft.Series[0].Position != "1.5" {
+		t.Fatal(book, err)
+	}
+
+	position := 1.1
 	m := metadata.Metadata{Title: "Second book",
 		Authors: []metadata.SortableName{{Name: " E\u0301MILE\t zola ", Sort: "Ignore this"}},
-		Series:  []metadata.Series{{SortableName: metadata.SortableName{Name: "  l’e\u0301te\u0301\u00a0 bleu ", Sort: "Ignore this"}}},
+		Series:  []metadata.Series{{SortableName: metadata.SortableName{Name: "  l’e\u0301te\u0301\u00a0 bleu ", Sort: "Ignore this"}, Position: &position, PositionText: "1.10"}},
 	}
 	if err = db.AddBook(ctx, m, File{Format: "EPUB", Path: "b/book.epub", Size: 42}, imported); err != nil {
 		t.Fatal(err)
@@ -74,7 +80,7 @@ func TestMigrateCatalogAndReuseCanonicalGroups(t *testing.T) {
 	if err = db.QueryRow(`SELECT count(*) FROM files f
         JOIN book_authors ba ON ba.book_id=f.book_id JOIN authors a ON a.id=ba.author_id
         JOIN book_series bs ON bs.book_id=f.book_id JOIN series s ON s.id=bs.series_id
-        WHERE f.original_sha256=? AND a.id=23 AND s.id=42
+        WHERE f.original_sha256=? AND a.id=23 AND s.id=42 AND bs.position=1.1 AND bs.position_text='1.10'
         AND a.name='Émile Zola' AND a.sort_name='Zola, Émile'
         AND s.name='L’Été Bleu' AND s.sort_name='Été Bleu'`, imported).Scan(&matches); err != nil || matches != 1 {
 		t.Fatalf("new import with canonical groups: matches %d, error %v", matches, err)
