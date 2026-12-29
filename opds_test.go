@@ -136,9 +136,16 @@ func TestCatalog(t *testing.T) {
 	}
 	req := httptest.NewRequest("GET", items[1].Links[0].Href, nil)
 	req.Header.Set("Range", "bytes=1-2")
+	req.Header.Set("If-Range", get(h, items[1].Links[0].Href).Header().Get("ETag"))
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	if w.Code != 206 || w.Body.String() != "pu" {
+		t.Fatal(w)
+	}
+	req.Header.Set("If-Range", `"obsolete"`)
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != 200 || w.Body.String() != "epub" || w.Header().Get("ETag") == "" {
 		t.Fatal(w)
 	}
 	if _, err := db.Exec(`INSERT INTO files VALUES ('ee70ad7b-1cc4-4718-8539-16a20e10f54c','b1','PDF','Author/second.pdf',3,hex(zeroblob(32)),hex(zeroblob(32)))`); err != nil {

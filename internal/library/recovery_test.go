@@ -121,7 +121,7 @@ func TestRecoverEPUBEdit(t *testing.T) {
 			if b.Draft.Revision != 1 || len(s) != 2 || s[0].Name != "Arc" || s[0].Position != "1.1" || s[1].Name != "Journal" || s[1].Position != "1.10" {
 				t.Fatal(b)
 			}
-			file, _, err := db.Download(ctx, b.File.ID)
+			file, _, _, err := db.download(ctx, b.File.ID)
 			checkRecovery(t, err)
 			got, err := root.ReadFile(file.Path)
 			checkRecovery(t, err)

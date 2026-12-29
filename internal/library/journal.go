@@ -25,6 +25,10 @@ func (db *DB) queueEPUBEdit(ctx context.Context, preview EditPreview, version st
 	if size <= 0 || size > epub.MaxSize || operation == (uuid.UUID{}) || replacement == b.SHA256 {
 		return errors.New("invalid staged EPUB replacement")
 	}
+	// Drain lookups that have not opened their file yet. After commit the
+	// pending row excludes new lookups until publication is durable.
+	db.publication.Lock()
+	defer db.publication.Unlock()
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

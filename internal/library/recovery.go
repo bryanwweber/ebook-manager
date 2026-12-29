@@ -11,8 +11,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
-	"strings"
 	"uuid"
 
 	"github.com/bryanwweber/ebook-manager/internal/epub"
@@ -73,21 +71,8 @@ func (db *DB) finishEPUBEdit(ctx context.Context, root *os.Root, operation strin
 	if err != nil {
 		return err
 	}
-	// Reject separators that would change a catalog component on this OS.
-	if _, err := filepath.Localize(name); err != nil || !strings.EqualFold(path.Ext(name), ".epub") {
-		return errors.New("invalid EPUB path")
-	}
-	for part := name; part != "."; part = path.Dir(part) {
-		if strings.HasPrefix(path.Base(part), ".") {
-			return errors.New("hidden EPUB path")
-		}
-		info, err := root.Lstat(part)
-		if err != nil {
-			return err
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			return errors.New("symlink in EPUB path")
-		}
+	if _, err := checkBookPath(root, name, ".epub"); err != nil {
+		return err
 	}
 	dir, err := root.OpenRoot(path.Dir(name))
 	if err != nil {
@@ -135,6 +120,10 @@ func installEPUB(dir *os.Root, target, stage string, old, next fileVersion) erro
 		return errors.New("current EPUB does not match either journal digest and size")
 	}
 	// Repeat the sync after an interrupted rename before clearing the row.
+	return syncDirectory(dir)
+}
+
+func syncDirectory(dir *os.Root) error {
 	parent, err := dir.Open(".")
 	if err != nil {
 		return err
