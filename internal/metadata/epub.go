@@ -72,8 +72,8 @@ func (m *Metadata) readFields(fields []epub.Field) string {
 				m.Title, m.TitleSort = value, sort
 			}
 		case "creator", "contributor":
-			role := strings.ToLower(strings.TrimSpace(cmp.Or(ref["role"], f.Role)))
-			if role == "aut" || role == "author" || (role == "" && f.XMLName.Local == "creator") {
+			role := cmp.Or(ref["role"], f.Role)
+			if epub.IsAuthor(f.XMLName.Local, role) {
 				m.Authors = append(m.Authors, SortableName{value, sort})
 			}
 		case "publisher":
