@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -190,7 +191,13 @@ func (i *inbox) register(ctx context.Context, dest string) error {
 	if err != nil {
 		return err
 	}
-	if len(files) != 1 || !files[0].Type().IsRegular() {
+	// A receipt retry may overlap one or more saves. Only an already
+	// registered EPUB can legitimately have temporary siblings.
+	count := len(files)
+	files = slices.DeleteFunc(files, func(entry os.DirEntry) bool {
+		return entry.Type().IsRegular() && library.IsEPUBStageName(entry.Name())
+	})
+	if len(files) != 1 || !files[0].Type().IsRegular() || (count > 1 && !strings.EqualFold(filepath.Ext(files[0].Name()), ".epub")) {
 		return errors.New("invalid book receipt")
 	}
 	name := files[0].Name()
@@ -201,6 +208,9 @@ func (i *inbox) register(ctx context.Context, dest string) error {
 	relative := filepath.ToSlash(filepath.Join(filepath.Base(dest), name))
 	if exists, err := i.db.HasFile(ctx, relative); err != nil || exists {
 		return err
+	}
+	if count > 1 {
+		return errors.New("unexpected staging file in unregistered receipt")
 	}
 	f, err := os.Open(filepath.Join(dest, name))
 	if err != nil {

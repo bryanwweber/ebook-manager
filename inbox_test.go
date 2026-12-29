@@ -296,3 +296,30 @@ func TestMetadataFallback(t *testing.T) {
 		t.Fatal(items)
 	}
 }
+
+func TestReceiptDuringSave(t *testing.T) {
+	i, calls := newInbox(t)
+	ctx := t.Context()
+	data := []byte("ticket")
+	dest := filepath.Join(i.cfg.library, fmt.Sprintf("%x", sha256.Sum256(data)))
+	retry := func() error { return i.importBook(ctx, "ticket.acsm", data) }
+	if err := retry(); err != nil {
+		t.Fatal(err)
+	}
+	const stage = ".epub-edit-12c90976-32be-46a3-b468-13c4fd00d426.tmp"
+	write(t, filepath.Join(dest, stage), "partial")
+	if err := retry(); err != nil || len(*calls) != 1 {
+		t.Fatal(err, *calls)
+	}
+	write(t, filepath.Join(dest, ".epub-edit-bogus.tmp"), "unknown")
+	if err := retry(); err == nil {
+		t.Fatal("accepted unrelated extra file")
+	}
+
+	unregistered := filepath.Join(i.cfg.library, "unregistered")
+	write(t, filepath.Join(unregistered, "book.epub"), "book")
+	write(t, filepath.Join(unregistered, stage), "partial")
+	if err := i.register(ctx, unregistered); err == nil {
+		t.Fatal("registered incomplete receipt")
+	}
+}
