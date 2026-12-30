@@ -18,6 +18,10 @@ type titleReview struct {
 	Title, Sort, Version, Review string
 }
 
+type currentTitle struct {
+	Title, Sort, Revision string
+}
+
 func titleHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Require a header that a cross-origin HTML form cannot supply.
@@ -39,13 +43,29 @@ func titleHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 		}
 
 		ctx := r.Context()
-		b, err := db.Editable(ctx, id)
-		if err != nil {
-			http.Error(w, "Cannot load this book.", http.StatusNotFound)
-			return
+		load := func() (library.EditableBook, bool) {
+			b, err := db.Editable(ctx, id)
+			if err != nil {
+				http.Error(w, "Cannot load this book.", http.StatusNotFound)
+				return b, false
+			}
+			// A committed revision may still be waiting for the EPUB rename.
+			if b.PublicationPending {
+				http.Error(w, "EPUB replacement pending. If this persists, restart the service for recovery.", http.StatusServiceUnavailable)
+				return b, false
+			}
+			return b, true
 		}
 		conflict := func() {
-			http.Error(w, "The book or review changed. Check the current book before trying again.", http.StatusConflict)
+			if b, ok := load(); ok {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				json.NewEncoder(w).Encode(currentTitle{b.Draft.Title, b.Draft.TitleSort, strconv.FormatInt(b.Draft.Revision, 10)})
+			}
+		}
+		b, ok := load()
+		if !ok {
+			return
 		}
 		if revision != b.Draft.Revision {
 			conflict()

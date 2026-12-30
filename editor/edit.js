@@ -6,6 +6,7 @@ const currentBook = document.querySelector("#current");
 const review = document.querySelector("#review");
 const save = document.querySelector("#save");
 let confirmation;
+let updated;
 
 editor.hidden = false;
 editor.addEventListener("toggle", () => {
@@ -29,6 +30,11 @@ save.addEventListener("click", () => submitTitle(true));
 
 async function submitTitle(saving) {
   if (fields.disabled) return;
+  if (updated) {
+    // Only adopt the new baseline on an explicit request for another review.
+    draft.dataset.revision = updated.Revision;
+    updated = undefined;
+  }
   const body = new URLSearchParams(new FormData(draft));
   body.set("revision", draft.dataset.revision);
   if (saving) body.set("review", confirmation);
@@ -40,7 +46,21 @@ async function submitTitle(saving) {
     });
     if (!response.ok) {
       if (response.status !== 423) clearReview();
-      if (response.status === 409 || response.status >= 500) currentBook.hidden = false;
+      if (response.status === 409) {
+        updated = await response.json();
+        document.title = updated.Title + " · Ebook Manager";
+        const back = document.querySelector(".back");
+        const library = new URL(back.href);
+        library.searchParams.delete("page");
+        back.href = library;
+        document.querySelector("h1").textContent = updated.Title;
+        document.querySelector(".heading bdi").textContent = updated.Sort;
+        document.querySelector("#old-title").textContent = updated.Title;
+        document.querySelector("#old-sort").textContent = updated.Sort;
+        feedback.textContent = "Review expired. Compare your draft with the current book above, then review again.";
+        return;
+      }
+      if (response.status >= 500) currentBook.hidden = false;
       if (!response.headers.get("content-type")?.startsWith("text/plain")) throw Error();
       feedback.textContent = await response.text();
       if (response.status === 423) checkImport();
@@ -50,7 +70,10 @@ async function submitTitle(saving) {
       if (response.status !== 204) throw Error();
       clearReview();
       feedback.textContent = "Saved. Reloading book…";
-      location.reload();
+      // The edit may remove the last match on this page.
+      const url = new URL(location.href);
+      url.searchParams.delete("page");
+      location.replace(url);
       return;
     }
     const result = await response.json();

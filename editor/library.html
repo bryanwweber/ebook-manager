@@ -7,7 +7,7 @@
   <script src="/manage/theme.js"></script>
   <link rel="stylesheet" href="/manage/library.css">
   <script defer src="/manage/status.js"></script>
-  {{if .Book}}<script defer src="/manage/edit.js"></script>{{end}}
+  {{if and .Book (not .Book.PublicationPending)}}<script defer src="/manage/edit.js"></script>{{end}}
 </head>
 <body>
 <header>
@@ -38,6 +38,9 @@
     </div>
   </div>
   {{with .Book.Draft}}
+  {{if $.Book.PublicationPending}}
+  <p role="alert">The catalog has changed, but EPUB replacement is pending. Reload to check again. If this persists, restart the service for recovery.</p>
+  {{else}}
   <details id="editor" hidden>
     <summary>Edit title</summary>
     <form id="draft" method="post" autocomplete="off" data-revision="{{.Revision}}">
@@ -52,10 +55,10 @@
           <h2 tabindex="-1">Review changes</h2>
           <dl>
             <dt>Title</dt>
-            <dd><span>Current</span> <bdi>{{.Title}}</bdi></dd>
+            <dd><span>Current</span> <bdi id="old-title">{{.Title}}</bdi></dd>
             <dd><span>New</span> <bdi id="new-title"></bdi></dd>
             <dt>Sort title</dt>
-            <dd><span>Current</span> <bdi>{{.TitleSort}}</bdi></dd>
+            <dd><span>Current</span> <bdi id="old-sort">{{.TitleSort}}</bdi></dd>
             <dd><span>New</span> <bdi id="new-sort"></bdi></dd>
           </dl>
           <p>Saving updates the catalog and replaces the EPUB <span id="version"></span> file. There is no undo.</p>
@@ -66,6 +69,7 @@
       <a id="current" href="" target="_blank" rel="noopener" hidden>Check current book in a new tab</a>
     </form>
   </details>
+  {{end}}
   <h2>Authors</h2>
   <ol>
   {{range .Authors}}

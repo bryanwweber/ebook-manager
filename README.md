@@ -38,8 +38,8 @@ ignoring case.
 
 ## Edit EPUB titles on a phone
 
-Open `/manage/` on the same host as OPDS. Search by title, author or series, then select a book
-to check the catalog's title, author order, series positions and sort names.
+Open `/manage/` on the same host as OPDS. Search by title, author or series,
+then select a book to check the catalog's title, author order, series positions and sort names.
 The values come from SQLite and can reflect spelling choices made during
 import. PDF-only entries are omitted. OPDS contains no management links.
 
@@ -53,7 +53,9 @@ read-only.
 An import disables Save. You can keep editing and reviewing while it runs.
 Tap Save yourself when the import finishes. Drafts live in the open page.
 If a save is interrupted, check the book in a new tab before retrying.
-The editor checks the book revision and file availability on every review.
+If the book changed, the page shows the current titles and keeps your draft
+for a fresh review. If EPUB replacement stays pending, restart the service
+for recovery before editing again.
 An unsupported or ambiguous EPUB can fail the final rewrite checks.
 
 - Choose **System**, **Light** or **Dark** at the top of either page. System

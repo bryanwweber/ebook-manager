@@ -98,7 +98,10 @@ func TestTitleEditor(t *testing.T) {
 			}
 			form.Set("sort", review.Sort)
 			post("save", 204)
-			post("save", 409)
+			var latest currentTitle
+			if err := json.Unmarshal([]byte(post("save", 409)), &latest); err != nil || latest.Title != review.Title || latest.Sort != review.Sort || latest.Revision != strconv.FormatInt(before.Draft.Revision+1, 10) {
+				t.Fatal(latest, err)
+			}
 			current, err = db.Editable(ctx, id)
 			if err != nil || current.Draft.Revision != before.Draft.Revision+1 || current.Draft.Title != review.Title || current.Draft.TitleSort != review.Sort || current.Draft.Authors[0].Name != "Ada" {
 				t.Fatal(current, err)
@@ -116,6 +119,19 @@ func TestTitleEditor(t *testing.T) {
 			if err != nil || after.Title != review.Title || after.TitleSort != review.Sort || after.Authors[0].Name != "Ada" {
 				t.Fatal(after, err)
 			}
+			// A lost response can leave the catalog ahead of publication.
+			// Checking either the current book or the stale draft must say so.
+			_, err = db.Exec(`INSERT INTO pending_epub_edits
+				(operation_id,book_id,file_id,expected_revision,relative_path,previous_sha256,previous_size,replacement_sha256,replacement_size,created_at)
+				VALUES('test',?,?,?,?,?,?,?,?,datetime('now'))`, id, current.File.ID, before.Draft.Revision, current.File.Path, before.SHA256, before.File.Size, current.SHA256, current.File.Size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page := get(h, "/manage/books/"+id).Body.String()
+			if !strings.Contains(page, "restart the service for recovery") || strings.Contains(page, `id="draft"`) || !strings.Contains(post("preview", 503), "recovery") {
+				t.Fatal(page)
+			}
+
 		})
 	}
 }
