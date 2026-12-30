@@ -27,11 +27,11 @@
     <button id="refresh" type="button" hidden>Refresh</button>
   </div>
   {{if .Book}}
-  <a class="back" href="/manage/?q={{.Query}}&amp;page={{.Page}}">← Back to library</a>
+  <a class="back" href="/manage/?q={{.Query}}&amp;page={{.Page}}&amp;letter={{.Letter}}">← Back to library</a>
   <div class="heading">
     {{template "cover" .Book}}
     <div>
-      <p class="label">Catalog metadata · Read only</p>
+      <p class="label">EPUB · Read only</p>
       <h1 dir="auto">{{.Book.Draft.Title}}</h1>
       <p class="sort">Sort title <bdi>{{.Book.Draft.TitleSort}}</bdi></p>
     </div>
@@ -58,25 +58,35 @@
     <button>Search</button>
   </form>
   <div class="results">
-    <h2>{{.Total}} {{if eq .Total 1}}book{{else}}books{{end}}</h2>
+    <h2>{{.Total}} {{if eq .Total 1}}book{{else}}books{{end}}{{if .Letter}} · {{.Letter}}{{end}}</h2>
+    {{if .Letters}}<a href="#letters">A–Z ↓</a>{{end}}
     {{if .Query}}<a href="/manage/">Clear search</a>{{end}}
   </div>
   <ul class="books">
     {{range .Books}}
-    <li><a href="/manage/books/{{.ID}}?q={{$.Query}}&amp;page={{$.Page}}">
+    <li><a href="/manage/books/{{.ID}}?q={{$.Query}}&amp;page={{$.Page}}&amp;letter={{$.Letter}}">
       {{template "cover" .}}
       <span><strong dir="auto">{{.Title}}</strong><span class="author" dir="auto">{{or .Authors "Unknown author"}}</span></span>
       <span class="arrow" aria-hidden="true">›</span>
     </a></li>
     {{else}}
-    <li class="empty">{{if .Query}}No EPUBs found. Try a different title, author or series.{{else}}No EPUBs yet. Add a book through the inbox to see it here.{{end}}</li>
+    <li class="empty">{{if or .Query .Letter}}No EPUBs found. Try a different title, author or series.{{else}}No EPUBs yet. Add a book through the inbox to see it here.{{end}}</li>
     {{end}}
   </ul>
   {{if or .Previous .Next}}
   <nav aria-label="Library pages">
-    {{if .Previous}}<a rel="prev" href="?q={{.Query}}&amp;page={{.Previous}}">← Previous</a>{{end}}
+    {{if .Previous}}<a rel="prev" href="?q={{.Query}}&amp;page={{.Previous}}&amp;letter={{.Letter}}">← Previous</a>{{end}}
     <span>Page {{.Page}}</span>
-    {{if .Next}}<a rel="next" href="?q={{.Query}}&amp;page={{.Next}}">Next →</a>{{end}}
+    {{if .Next}}<a rel="next" href="?q={{.Query}}&amp;page={{.Next}}&amp;letter={{.Letter}}">Next →</a>{{end}}
+  </nav>
+  {{end}}
+  {{if .Letters}}
+  <nav class="letters" id="letters" aria-label="Browse by sort title">
+    <h2>Browse by sort title</h2>
+    <a href="?q={{.Query}}" {{if not .Letter}}aria-current="true"{{end}}>All</a>
+    {{range .Letters}}
+    <a href="?q={{$.Query}}&amp;letter={{.}}" {{if eq $.Letter .}}aria-current="true"{{end}} {{if eq . "#"}}aria-label="Numbers and symbols"{{end}}>{{.}}</a>
+    {{end}}
   </nav>
   {{end}}
   {{end}}

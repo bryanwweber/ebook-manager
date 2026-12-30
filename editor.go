@@ -10,9 +10,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 	"uuid"
 
 	"github.com/bryanwweber/ebook-manager/internal/library"
+	"golang.org/x/text/unicode/norm"
 )
 
 //go:embed editor/library.html
@@ -28,7 +31,8 @@ var editorThemeJS []byte
 var editorStatusJS []byte
 
 type editorPage struct {
-	Query                       string
+	Query, Letter               string
+	Letters                     []string
 	Page, Previous, Next, Total int
 	Books                       []library.Book
 	Book                        *library.EditableBook
@@ -89,6 +93,10 @@ func loadEditorPage(db *library.DB, r *http.Request) (editorPage, error) {
 	const pageSize = 25
 	query := r.URL.Query()
 	p := editorPage{Page: 1, Query: strings.TrimSpace(query.Get("q")), Importing: db.Importing()}
+	p.Letter = query.Get("letter")
+	if p.Letter != "" && p.Letter != titleLetter(p.Letter) {
+		return p, sql.ErrNoRows
+	}
 	if raw := query.Get("page"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 {
@@ -108,9 +116,24 @@ func loadEditorPage(db *library.DB, r *http.Request) (editorPage, error) {
 	if err != nil {
 		return p, err
 	}
-	books = slices.DeleteFunc(books, func(b library.Book) bool {
-		return !slices.ContainsFunc(b.Files, func(f library.File) bool { return f.Format == "EPUB" })
-	})
+	// Build the index from all matching EPUBs before filtering or paging.
+	available := make(map[string]bool)
+	filtered := books[:0]
+	for _, b := range books {
+		if !slices.ContainsFunc(b.Files, func(f library.File) bool { return f.Format == "EPUB" }) {
+			continue
+		}
+		letter := titleLetter(b.Sort)
+		available[letter] = true
+		if p.Letter == "" || p.Letter == letter {
+			filtered = append(filtered, b)
+		}
+	}
+	books = filtered
+	for key := range available {
+		p.Letters = append(p.Letters, key)
+	}
+	slices.Sort(p.Letters)
 	p.Total = len(books)
 	if p.Page > 1 {
 		if p.Page > (p.Total+pageSize-1)/pageSize {
@@ -125,4 +148,17 @@ func loadEditorPage(db *library.DB, r *http.Request) (editorPage, error) {
 		p.Next = p.Page + 1
 	}
 	return p, nil
+}
+
+// Browse supplies the catalog's case-folded sort title. Group accented Latin
+// letters with their base letter and keep other scripts accessible.
+func titleLetter(title string) string {
+	r, _ := utf8.DecodeRuneInString(strings.TrimSpace(title))
+	if !unicode.IsLetter(r) {
+		return "#"
+	}
+	if unicode.Is(unicode.Latin, r) {
+		r, _ = utf8.DecodeRuneInString(norm.NFD.String(string(r)))
+	}
+	return string(unicode.ToUpper(r))
 }

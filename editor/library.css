@@ -84,3 +84,13 @@ nav span { margin: auto; color: var(--muted) }
 .label { margin-bottom: .6rem }
 main > h2 { margin: 2rem 0 .65rem }
 #activity:not([hidden]) { display: flex; gap: .6rem; align-items: center; justify-content: space-between; background: var(--notice); padding: .8rem; margin-bottom: 1.5rem; border-radius: .5rem }
+
+.letters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.8rem, 1fr));
+  gap: .35rem;
+}
+.letters h2 { grid-column: 1 / -1; padding-bottom: .4rem }
+.letters a { justify-content: center; border-radius: .5rem; background: var(--hover); text-decoration: none }
+.letters a:hover { text-decoration: underline }
+.letters a[aria-current] { background: var(--accent); color: var(--surface) }

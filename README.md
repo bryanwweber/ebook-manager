@@ -44,6 +44,17 @@ to check the catalog's title, author order, series positions and sort names.
 The values come from SQLite and can reflect spelling choices made during
 import. PDF-only entries are omitted. OPDS contains no management links.
 
+- Choose **System**, **Light** or **Dark** at the top of either page. System
+  follows your device. The browser remembers your selection if local
+  storage is available.
+- Tap **A–Z** to jump to the letter index below the results. It uses the
+  catalog sort title, so “The Hobbit” sorted as “Hobbit, The” appears under
+  **H**. **#** groups numbers and symbols. **All** clears the letter filter
+  and keeps your search. Use Previous and Next within long lists.
+- The library and book pages show thumbnails from the covers saved during
+  import. Missing or unreadable covers use a book icon. Thumbnails are
+  generated on demand and cached privately in the browser for up to an hour.
+
 During imports, browsing remains available. With JavaScript enabled the
 page checks import status on return and every 15 seconds while visible.
 Use **Refresh** in the import notice to check sooner. Without JavaScript,
