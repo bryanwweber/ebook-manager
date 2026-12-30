@@ -36,24 +36,36 @@ In KOReader, open the catalog menu and choose **Search**. Search matches
 part of a title, author name, or series name across the entire library,
 ignoring case.
 
-## Edit EPUB titles on a phone
+## Edit EPUB titles and authors on a phone
 
 Open `/manage/` on the same host as OPDS. Search by title, author or series,
 then select a book to check the catalog's title, author order, series positions and sort names.
 The values come from SQLite and can reflect spelling choices made during
 import. PDF-only entries are omitted. OPDS contains no management links.
 
-With JavaScript enabled, open **Edit title** to change the title or sort
-title. Clear the sort title to use the display title. Tap **Review changes**
-to compare both values with the catalog. **Save changes** replaces the
-library EPUB in its original version and updates the catalog. The inbox
-copy stays untouched. Keep backups for undo. Authors and series remain
-read-only.
+With JavaScript enabled, open **Edit title and authors**. Clear the sort
+title to use the display title. Series are read-only.
+
+- Use the arrows to reorder credits. **Remove** takes a credit off this book.
+- Tap **Add author** or **Change** and type part of a display or sort name.
+  Choose a match to reuse its exact spelling and sort name. The number after
+  `#` identifies the catalog author. Check the example book and book count
+  to distinguish people with similar names. Matches include PDF authors.
+- If only this book uses an author, **Correct this author** keeps that
+  identity. For a shared name, **Use new author** creates a separate entry
+  for this book. Check for existing matches before creating a new one.
+- For a new or corrected name, review the optional sort suggestion. It moves
+  the last word first. Tap it to apply it, enter a different sort name or
+  leave the sort field empty to use the display name.
+
+Tap **Review changes** to compare the draft with the catalog. **Save changes**
+replaces the library EPUB in its original version and updates the catalog.
+The inbox copy stays untouched. Keep backups for undo.
 
 An import disables Save. You can keep editing and reviewing while it runs.
 Tap Save yourself when the import finishes. Drafts live in the open page.
 If a save is interrupted, check the book in a new tab before retrying.
-If the book changed, the page shows the current titles and keeps your draft
+If the book changed, the page shows the current metadata and keeps your draft
 for a fresh review. If EPUB replacement stays pending, restart the service
 for recovery before editing again.
 An unsupported or ambiguous EPUB can fail the final rewrite checks.

@@ -24,6 +24,11 @@ func credits(authors []library.Selection, uses map[int64]int) []authorCredit {
 	return out
 }
 
+func (p editorPage) AuthorJSON() (string, error) {
+	data, err := json.Marshal(credits(p.Book.Draft.Authors, p.Book.AuthorUses))
+	return string(data), err
+}
+
 func readCredits(values []string) ([]library.Selection, bool) {
 	var submitted []authorCredit
 	if len(values) != 1 || json.Unmarshal([]byte(values[0]), &submitted) != nil || submitted == nil {
