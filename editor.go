@@ -21,6 +21,9 @@ var editorHTML string
 //go:embed editor/library.css
 var editorCSS []byte
 
+//go:embed editor/theme.js
+var editorThemeJS []byte
+
 //go:embed editor/status.js
 var editorStatusJS []byte
 
@@ -38,6 +41,10 @@ func editorHandler(db *library.DB) http.Handler {
 	mux.HandleFunc("GET /manage/library.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		w.Write(editorCSS)
+	})
+	mux.HandleFunc("GET /manage/theme.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Write(editorThemeJS)
 	})
 	mux.HandleFunc("GET /manage/status.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")

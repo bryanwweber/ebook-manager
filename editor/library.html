@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{if .Book}}{{.Book.Draft.Title}}{{else}}EPUB library{{end}} · Ebook Manager</title>
+  <script src="/manage/theme.js"></script>
   <link rel="stylesheet" href="/manage/library.css">
   <script defer src="/manage/status.js"></script>
 </head>
@@ -14,7 +15,11 @@
       <path d="M2 4h5v20H2zM10 7h4v17h-4zM16 5l5-1 5 19-5 1zM2 9h5m3 11h4m6-1 5-1"/>
     </svg>Ebook Manager
   </a>
-  <span class="badge">Read only</span>
+  <select id="theme" aria-label="Color theme" hidden>
+    <option value="auto">System</option>
+    <option value="light">Light</option>
+    <option value="dark">Dark</option>
+  </select>
 </header>
 <main>
   <div id="activity" {{if not .Importing}}hidden{{end}}>
@@ -24,7 +29,7 @@
   {{if .Book}}
   <a class="back" href="/manage/?q={{.Query}}&amp;page={{.Page}}">← Back to library</a>
   {{with .Book.Draft}}
-  <p class="label">Catalog metadata</p>
+  <p class="label">Catalog metadata · Read only</p>
   <h1 dir="auto">{{.Title}}</h1>
   <p class="sort">Sort title <bdi>{{.TitleSort}}</bdi></p>
   <h2>Authors</h2>
