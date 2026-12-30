@@ -27,7 +27,7 @@
 * { box-sizing: border-box }
 body, h1, h2, p, ul, ol { margin: 0 }
 header, main { width: min(44rem, 90%); margin: auto }
-header, .brand, form, .results, nav, .books a { display: flex; align-items: center; gap: .65rem }
+header, .brand, form[role="search"], .results, nav, .books a { display: flex; align-items: center; gap: .65rem }
 header, .results, nav { justify-content: space-between }
 header { padding: .65rem 0; border-bottom: 1px solid var(--line) }
 a { color: var(--accent); text-underline-offset: .2em; font-weight: 600 }
@@ -94,3 +94,23 @@ main > h2 { margin: 2rem 0 .65rem }
 .letters a { justify-content: center; border-radius: .5rem; background: var(--hover); text-decoration: none }
 .letters a:hover { text-decoration: underline }
 .letters a[aria-current] { background: var(--accent); color: var(--surface) }
+
+#editor { margin-top: 1.4rem; padding: 0 1rem; background: var(--hover); border-radius: .75rem }
+summary { color: var(--accent); font-weight: 700; padding: .85rem 0; cursor: pointer }
+#draft { margin: 0; padding-bottom: 1rem }
+fieldset { border: none; padding: 0; margin: 0; min-width: 0 }
+#draft label, dt { display: block; font-weight: 650; margin-top: .8rem }
+textarea {
+  display: block; width: 100%; resize: vertical; margin-top: .35rem;
+  padding: .6rem; font: inherit; font-weight: 400; color: inherit;
+  background: var(--surface); border: 1px solid #899c97; border-radius: .55rem;
+}
+#draft button { margin-top: 1rem; width: 100% }
+#draft button:disabled { opacity: .6; cursor: default }
+#review { margin-top: 1.3rem; border-top: 1px solid var(--line); padding-top: 1.2rem }
+#review h2 { scroll-margin-top: 1rem }
+dd { margin: .25rem 0; display: grid; grid-template-columns: 4.5rem 1fr }
+dd span { color: var(--muted) }
+#feedback:not(:empty), #current:not([hidden]) { display: block; padding-top: .9rem }
+#draft #activity { margin: 1rem 0 0; flex-wrap: wrap }
+#draft #refresh { width: auto; margin: 0 }

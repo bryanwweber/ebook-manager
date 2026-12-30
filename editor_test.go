@@ -14,7 +14,7 @@ import (
 
 func TestEditorRoutes(t *testing.T) {
 	h := handler(t, t.TempDir())
-	for _, path := range []string{"/manage/", "/manage/library.css", "/manage/status.js", "/manage/theme.js", "/manage/importing"} {
+	for _, path := range []string{"/manage/", "/manage/library.css", "/manage/status.js", "/manage/edit.js", "/manage/theme.js", "/manage/importing"} {
 		w := get(h, path)
 		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 			t.Fatal(path, w)
@@ -31,7 +31,7 @@ func TestEditorRoutes(t *testing.T) {
 func TestEditorCatalog(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	h := editorHandler(db)
+	h := editorHandler(db, nil)
 	check := func(path string, want ...string) string {
 		t.Helper()
 		w := get(h, path)
@@ -104,7 +104,7 @@ func TestEditorCatalog(t *testing.T) {
 
 func TestSortTitleIndex(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	h := editorHandler(db)
+	h := editorHandler(db, nil)
 	for i := range 31 {
 		m := metadata.Metadata{Title: fmt.Sprintf("Hills %d", i)}
 		switch i {

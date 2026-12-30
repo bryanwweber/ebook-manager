@@ -32,7 +32,7 @@ func TestEditorCover(t *testing.T) {
 	if err := db.QueryRow("SELECT id FROM books").Scan(&id); err != nil {
 		t.Fatal(err)
 	}
-	h := editorHandler(db)
+	h := editorHandler(db, nil)
 	url := "/manage/covers/" + id
 	for _, page := range []string{"/manage/", "/manage/books/" + id} {
 		w := get(h, page)

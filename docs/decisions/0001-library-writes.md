@@ -1,6 +1,6 @@
 # 0001. Serialize library writes and keep drafts editable
 
-**Status** — Accepted for the library. The mobile editor behavior below is planned.
+**Status** — Accepted for the library. The first mobile edits cover title and sort title.
 
 ## Context
 
@@ -73,11 +73,18 @@ The catalog transaction transfers responsibility to the publication journal.
 [Recovery](../../internal/library/recovery.go) stops on unexpected state so
 the operator can investigate without losing the remaining files.
 
-## Future mobile editor during imports
+## Mobile editor during imports
 
-**An import blocks saving. The user can keep editing the draft.** The current
-internal save call waits for the writer and supports cancellation while
-waiting. The web editor will need a separate way to report a busy writer.
+**An import blocks saving. The user can keep editing the draft.** Interactive
+saves use `TrySaveEPUB` to acquire the writer immediately or return HTTP 423.
+The blocking call remains available for internal use. The browser submits a
+revision and title fields. The server reconstructs the draft from the catalog
+and returns a digest of the full normalized preview. On save it repeats the
+preview and compares the digest before attempting the write. This keeps no
+server-side drafts. The digest detects stale reviews and provides no access
+control. The same proxy policy applies to reads and writes.
+
+The following rules also apply as author and series editing is added.
 
 - Show a persistent, accessible message near Save when an import is active.
   Suggested wording is “Import in progress. Keep editing and save
