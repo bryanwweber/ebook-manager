@@ -49,6 +49,9 @@ jobs:
 
   docker:
     runs-on: ubuntu-24.04
+    concurrency:
+      group: docker-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+      queue: max
     timeout-minutes: 20
     needs: checks
     if: ${{ !cancelled() }}
@@ -88,8 +91,15 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish the tested image
         if: needs.checks.result == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            if [[ "$GITHUB_SHA" != "$head" ]]; then
+              echo "Skipping latest because main has moved."
+              exit 0
+            fi
             tag=latest
           else
             tag=$(printf '%s' "$GITHUB_REF_NAME" | sed 's/[^a-zA-Z0-9_.-]/-/g; s/^[.-]/_/; s/^\(.\{128\}\).*/\1/')
