@@ -82,6 +82,7 @@ func (db *DB) Groups(ctx context.Context, kind string) ([]Group, error) {
 }
 
 type Book struct {
+	HasCover                 bool
 	ID, Title, Sort, Authors string
 	Updated, Added           time.Time
 	Position                 *float64
@@ -101,7 +102,7 @@ func (db *DB) Books(ctx context.Context) ([]Book, error) {
 // Fold text in Go because SQLite NOCASE handles only ASCII.
 func (db *DB) Browse(ctx context.Context, kind string, id int64, search string) ([]Book, error) {
 	const (
-		fields    = `SELECT b.id, b.title, b.title_sort, b.last_modified,b.date_added,`
+		fields    = `SELECT b.id, b.title, b.title_sort, b.last_modified,b.date_added,b.cover_path IS NOT NULL,`
 		bookFiles = `,
 			coalesce((SELECT group_concat(a.name, ' & ' ORDER BY ba.position)
 			FROM book_authors ba JOIN authors a ON a.id=ba.author_id WHERE ba.book_id=b.id), ''),
@@ -143,7 +144,7 @@ func (db *DB) Browse(ctx context.Context, kind string, id int64, search string) 
 		var b Book
 		var f File
 		var updated, added, names string
-		if err := rows.Scan(&b.ID, &b.Title, &b.Sort, &updated, &added, &b.Position, &names, &b.Authors, &f.ID, &f.Format, &f.Size); err != nil {
+		if err := rows.Scan(&b.ID, &b.Title, &b.Sort, &updated, &added, &b.HasCover, &b.Position, &names, &b.Authors, &f.ID, &f.Format, &f.Size); err != nil {
 			return nil, err
 		}
 		if kind == "search" && !strings.Contains(fold.String(b.Title+"\n"+b.Authors+"\n"+names), search) {

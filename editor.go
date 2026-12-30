@@ -10,9 +10,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 	"uuid"
 
 	"github.com/bryanwweber/ebook-manager/internal/library"
+	"golang.org/x/text/unicode/norm"
 )
 
 //go:embed editor/library.html
@@ -21,11 +24,15 @@ var editorHTML string
 //go:embed editor/library.css
 var editorCSS []byte
 
+//go:embed editor/theme.js
+var editorThemeJS []byte
+
 //go:embed editor/status.js
 var editorStatusJS []byte
 
 type editorPage struct {
-	Query                       string
+	Query, Letter               string
+	Letters                     []string
 	Page, Previous, Next, Total int
 	Books                       []library.Book
 	Book                        *library.EditableBook
@@ -35,9 +42,14 @@ type editorPage struct {
 func editorHandler(db *library.DB) http.Handler {
 	view := template.Must(template.New("library").Parse(editorHTML))
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /manage/covers/{id}", coverHandler(db))
 	mux.HandleFunc("GET /manage/library.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		w.Write(editorCSS)
+	})
+	mux.HandleFunc("GET /manage/theme.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Write(editorThemeJS)
 	})
 	mux.HandleFunc("GET /manage/status.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
@@ -72,7 +84,7 @@ func editorHandler(db *library.DB) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -81,6 +93,10 @@ func loadEditorPage(db *library.DB, r *http.Request) (editorPage, error) {
 	const pageSize = 25
 	query := r.URL.Query()
 	p := editorPage{Page: 1, Query: strings.TrimSpace(query.Get("q")), Importing: db.Importing()}
+	p.Letter = query.Get("letter")
+	if p.Letter != "" && p.Letter != titleLetter(p.Letter) {
+		return p, sql.ErrNoRows
+	}
 	if raw := query.Get("page"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 {
@@ -100,9 +116,24 @@ func loadEditorPage(db *library.DB, r *http.Request) (editorPage, error) {
 	if err != nil {
 		return p, err
 	}
-	books = slices.DeleteFunc(books, func(b library.Book) bool {
-		return !slices.ContainsFunc(b.Files, func(f library.File) bool { return f.Format == "EPUB" })
-	})
+	// Build the index from all matching EPUBs before filtering or paging.
+	available := make(map[string]bool)
+	filtered := books[:0]
+	for _, b := range books {
+		if !slices.ContainsFunc(b.Files, func(f library.File) bool { return f.Format == "EPUB" }) {
+			continue
+		}
+		letter := titleLetter(b.Sort)
+		available[letter] = true
+		if p.Letter == "" || p.Letter == letter {
+			filtered = append(filtered, b)
+		}
+	}
+	books = filtered
+	for key := range available {
+		p.Letters = append(p.Letters, key)
+	}
+	slices.Sort(p.Letters)
 	p.Total = len(books)
 	if p.Page > 1 {
 		if p.Page > (p.Total+pageSize-1)/pageSize {
@@ -117,4 +148,17 @@ func loadEditorPage(db *library.DB, r *http.Request) (editorPage, error) {
 		p.Next = p.Page + 1
 	}
 	return p, nil
+}
+
+// Browse supplies the catalog's case-folded sort title. Group accented Latin
+// letters with their base letter and keep other scripts accessible.
+func titleLetter(title string) string {
+	r, _ := utf8.DecodeRuneInString(strings.TrimSpace(title))
+	if !unicode.IsLetter(r) {
+		return "#"
+	}
+	if unicode.Is(unicode.Latin, r) {
+		r, _ = utf8.DecodeRuneInString(norm.NFD.String(string(r)))
+	}
+	return string(unicode.ToUpper(r))
 }

@@ -14,7 +14,7 @@ import (
 
 func TestEditorRoutes(t *testing.T) {
 	h := handler(t, t.TempDir())
-	for _, path := range []string{"/manage/", "/manage/library.css", "/manage/status.js", "/manage/importing"} {
+	for _, path := range []string{"/manage/", "/manage/library.css", "/manage/status.js", "/manage/theme.js", "/manage/importing"} {
 		w := get(h, path)
 		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 			t.Fatal(path, w)
@@ -100,4 +100,46 @@ func TestEditorCatalog(t *testing.T) {
 	check(path, "Import in progress", "1.10")
 	imp.Close()
 	check("/manage/importing", "false")
+}
+
+func TestSortTitleIndex(t *testing.T) {
+	db := openDB(t, t.TempDir())
+	h := editorHandler(db)
+	for i := range 31 {
+		m := metadata.Metadata{Title: fmt.Sprintf("Hills %d", i)}
+		switch i {
+		case 0:
+			m.Title, m.TitleSort = "The Hobbit", "Hobbit, The"
+		case 1:
+			m.Title = "1984"
+		case 2:
+			m.Title = "Été"
+		case 3:
+			m.Title = "夜"
+		case 4:
+			m.Title = "Haze"
+		}
+		format := "EPUB"
+		if i == 4 {
+			format = "PDF"
+		}
+		if err := db.AddBook(t.Context(), m, library.File{Format: format, Path: fmt.Sprint(i), Size: 1}, fmt.Sprintf("%064x", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for url, want := range map[string][]string{
+		"/manage/":                 {"letter=%23", "letter=E", "letter=H", "夜"},
+		"/manage/?letter=H":        {"27 books", `rel="next"`, "page=2&amp;letter=H"},
+		"/manage/?letter=H&page=2": {"The Hobbit", `rel="prev"`, "page=2&amp;letter=H"},
+		"/manage/?letter=E":        {"1 book", "Été"},
+		"/manage/?letter=%23":      {"1 book", "1984"},
+		"/manage/?letter=H&q=hob":  {"The Hobbit", "q=hob&amp;page=1&amp;letter=H", `aria-current="true"`},
+	} {
+		w := get(h, url)
+		for _, text := range want {
+			if w.Code != 200 || !strings.Contains(w.Body.String(), text) {
+				t.Errorf("%s missing %q (%d)", url, text, w.Code)
+			}
+		}
+	}
 }
