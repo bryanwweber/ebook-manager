@@ -21,14 +21,30 @@ import (
 // ErrPublicationPending means the caller must check recovery before retrying.
 var ErrPublicationPending = errors.New("EPUB publication needs recovery")
 
+var ErrWriterBusy = errors.New("library writer busy")
+
+// TrySaveEPUB never queues an interactive save behind another writer.
+func (db *DB) TrySaveEPUB(ctx context.Context, root *os.Root, p EditPreview) error {
+	select {
+	case db.writer <- struct{}{}:
+		defer db.endWrite()
+		return db.saveEPUB(ctx, root, p)
+	default:
+		return ErrWriterBusy
+	}
+}
+
 // SaveEPUB publishes a reviewed preview. Only changed fields are embedded:
 // import may have matched a different canonical spelling in the catalog.
-func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview) (result error) {
+func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview) error {
 	if err := db.beginWrite(ctx); err != nil {
 		return err
 	}
 	defer db.endWrite()
+	return db.saveEPUB(ctx, root, p)
+}
 
+func (db *DB) saveEPUB(ctx context.Context, root *os.Root, p EditPreview) (result error) {
 	b := p.Before
 	current, err := db.Editable(ctx, b.ID)
 	if err != nil {

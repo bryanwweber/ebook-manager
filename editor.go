@@ -7,6 +7,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,9 +40,12 @@ type editorPage struct {
 	Importing                   bool
 }
 
-func editorHandler(db *library.DB) http.Handler {
+func editorHandler(db *library.DB, root *os.Root) http.Handler {
 	view := template.Must(template.New("library").Parse(editorHTML))
 	mux := http.NewServeMux()
+	protect := http.NewCrossOriginProtection()
+	mux.Handle("POST /manage/books/{id}/preview", protect.Handler(titleHandler(db, root, false)))
+	mux.Handle("POST /manage/books/{id}/save", protect.Handler(titleHandler(db, root, true)))
 	mux.HandleFunc("GET /manage/covers/{id}", coverHandler(db))
 	mux.HandleFunc("GET /manage/library.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")

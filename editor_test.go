@@ -31,7 +31,7 @@ func TestEditorRoutes(t *testing.T) {
 func TestEditorCatalog(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	h := editorHandler(db)
+	h := editorHandler(db, nil)
 	check := func(path string, want ...string) string {
 		t.Helper()
 		w := get(h, path)
@@ -104,7 +104,7 @@ func TestEditorCatalog(t *testing.T) {
 
 func TestSortTitleIndex(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	h := editorHandler(db)
+	h := editorHandler(db, nil)
 	for i := range 31 {
 		m := metadata.Metadata{Title: fmt.Sprintf("Hills %d", i)}
 		switch i {
