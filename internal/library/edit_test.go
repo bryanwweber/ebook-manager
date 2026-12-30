@@ -227,3 +227,24 @@ func TestPreviewPreservesLegacyValues(t *testing.T) {
 		t.Fatal("accepted new negative position")
 	}
 }
+
+func TestDraftAuthorMatchWarning(t *testing.T) {
+	db, id := editCatalog(t)
+	b, err := db.Editable(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rename := range []bool{false, true} {
+		mary := Selection{SortableName: metadata.SortableName{Name: "Mary Doe"}}
+		if rename {
+			mary.ID = b.Draft.Authors[1].ID
+			mary.Rename = true
+		}
+		d := b.Draft
+		d.Authors = []Selection{mary, {SortableName: metadata.SortableName{Name: "mary  DOE"}}}
+		p, err := db.PreviewEdit(t.Context(), id, d, "3.0")
+		if err != nil || !strings.Contains(strings.Join(p.Warnings, " "), "match in this draft") {
+			t.Fatal(p.Warnings, err)
+		}
+	}
+}

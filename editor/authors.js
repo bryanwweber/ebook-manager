@@ -12,12 +12,15 @@ function render(list, authors, controls) {
   authors.forEach((a, i) => {
     const row = document.createElement("li");
     const name = document.createElement("strong");
-    name.dir = "auto";
-    name.textContent = a.Name;
+    const display = document.createElement("bdi");
+    display.textContent = a.Name;
+    name.append(display);
     const sort = document.createElement("p");
     sort.className = "sort";
     const group = a.ID === "0" ? "New author" : (a.Rename ? "Correct author #" : "Author #") + a.ID;
-    sort.textContent = "Sort name " + (a.Sort || a.Name) + " · " + group;
+    const spelling = document.createElement("bdi");
+    spelling.textContent = a.Sort || a.Name;
+    sort.append("Sort name ", spelling, " · " + group);
     row.append(name, sort);
     if (controls) controls(row, i);
     list.append(row);

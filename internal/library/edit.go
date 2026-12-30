@@ -216,11 +216,17 @@ func previewEdit(ctx context.Context, tx *sql.Tx, id string, d EditDraft, versio
 	if !slices.Equal(b.Draft.Authors, d.Authors) {
 		// The EPUB writer cannot distinguish two identical display credits.
 		names := make(map[string]bool)
+		keys := make(map[string]Selection)
 		for i, a := range d.Authors {
 			if names[a.Name] {
 				return EditPreview{}, &FieldError{fmt.Sprintf("authors[%d]", i), "duplicate display name"}
 			}
 			names[a.Name] = true
+			key := nameKey(a.Name)
+			if other, ok := keys[key]; ok && (a.ID == 0 || a.Rename || other.ID == 0 || other.Rename) {
+				p.Warnings = append(p.Warnings, fmt.Sprintf("Authors %q and %q match in this draft. Check that they are different people.", other.Name, a.Name))
+			}
+			keys[key] = a
 		}
 		p.Changed = append(p.Changed, "authors")
 	}

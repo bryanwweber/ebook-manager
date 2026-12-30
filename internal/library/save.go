@@ -190,7 +190,10 @@ func (p *EditPreview) epubEdit(source metadata.Metadata, version string) (epub.E
 		}
 		edit.Authors = make([]epub.Author, len(d.Authors))
 		for i, a := range d.Authors {
-			edit.Authors[i] = epub.Author{Name: a.Name, Sort: a.Sort, Original: original[a.ID]}
+			// A different catalog identity must never inherit the old
+			// person's EPUB refinements, even if the names coincide.
+			name, linked := original[a.ID]
+			edit.Authors[i] = epub.Author{Name: a.Name, Sort: a.Sort, Original: name, New: !linked}
 		}
 	}
 	if !slices.Contains(p.Changed, "series") {
