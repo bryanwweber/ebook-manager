@@ -36,6 +36,19 @@ In KOReader, open the catalog menu and choose **Search**. Search matches
 part of a title, author name, or series name across the entire library,
 ignoring case.
 
+## Inspect EPUB metadata on a phone
+
+Open `/manage/` on the same host as OPDS. The editor is **read only**
+in this release. Search by title, author or series, then select a book
+to check the catalog's title, author order, series positions and sort names.
+The values come from SQLite and can reflect spelling choices made during
+import. PDF-only entries are omitted. OPDS contains no management links.
+
+During imports, browsing remains available. With JavaScript enabled the
+page checks import status on return and every 15 seconds while visible.
+Use **Refresh** in the import notice to check sooner. Without JavaScript,
+reload the page for current status.
+
 ## Run with Docker
 
 SQLite is the catalog. The service creates `library.db` on first startup and
@@ -93,9 +106,11 @@ docker volume inspect "$volume" >/dev/null &&
 Restart the service with the same volume. If you override the container
 user, grant that UID and GID write access instead.
 
-There is no built-in authentication. Use a trusted network or an
-authenticated reverse proxy for remote readers. The feed uses root-relative links
-(`/opds` and `/books/…`), so serve both paths on the same host.
+The service has no built-in authentication. Protect the entire host with
+the same authenticated reverse proxy, including `/opds`, `/books/` and
+`/manage/`. Keep the backend private so clients cannot bypass the proxy.
+Search terms appear in URLs and may be recorded in browser history and
+proxy logs.
 
 The service assigns a [catalog UUID](internal/library/schema.sql)
 when creating a library. It stays with the database across restarts and domain changes.

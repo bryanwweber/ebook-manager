@@ -1,0 +1,59 @@
+:root {
+  --ink: #182f31;
+  --accent: #12655d;
+  --muted: #526766;
+  --line: #d8dfd9;
+  background: #faf9f5;
+  color: var(--ink);
+  font: 100%/1.45 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+* { box-sizing: border-box }
+body, h1, h2, p, ul, ol { margin: 0 }
+header, main { width: min(44rem, 90%); margin: auto }
+header, .brand, form, .results, nav, .books a { display: flex; align-items: center; gap: .65rem }
+header, .results, nav { justify-content: space-between }
+header { padding: .65rem 0; border-bottom: 1px solid var(--line) }
+a { color: var(--accent); text-underline-offset: .2em; font-weight: 600 }
+a, button, input { min-height: 2.8rem }
+:focus-visible { outline: 3px solid #bf5832; outline-offset: 3px }
+.brand, .books a { text-decoration: none; color: inherit }
+.brand { font-weight: 750; letter-spacing: -.03em }
+svg { color: var(--accent); flex: none }
+.badge { color: var(--muted); font-size: .82rem; background: #e8eeea; padding: .28rem .65rem; border-radius: 1rem }
+main { padding: 1.8rem 0 4rem }
+h1, strong { font-family: Georgia, serif; line-height: 1.14 }
+h1 { font-size: clamp(2rem, 7vw, 2.8rem); letter-spacing: -.035em }
+h2, .label { color: var(--accent); font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; font-weight: 750 }
+form { margin: 1.4rem 0 .9rem }
+input, button { font: inherit; border-radius: .55rem; padding: .7rem .9rem }
+input { flex: 1; min-width: 0; background: white; color: inherit; border: 1px solid #899c97 }
+input::placeholder { color: var(--muted) }
+button { border: none; background: var(--accent); color: white; font-weight: 650; cursor: pointer }
+.results { min-height: 3rem }
+.results a, nav a, .back { display: inline-flex; align-items: center; font-size: .93rem }
+ul, ol { padding: 0; border-top: 1px solid var(--line) }
+ul, .empty { list-style: none }
+li { border-bottom: 1px solid var(--line); padding: 1rem 0 }
+ol li { margin-left: 1.6rem; padding-left: .25rem }
+li::marker { color: var(--accent); font-weight: 700 }
+/* Preserve catalog spelling, including repeated spaces, during inspection. */
+h1, bdi, .books strong, .author { white-space: pre-wrap }
+strong { display: block; font-size: 1.28rem }
+.author, .sort, .empty { display: block; color: var(--muted); margin-top: .3rem; font-size: .94rem }
+.author { font-weight: 450 }
+.sort bdi { color: var(--ink); margin-left: .35rem }
+.books li { padding: 0 }
+.books a { padding: 1rem .25rem; gap: 1rem }
+.books a:hover, .books a:focus-visible { background: #eef2ec }
+.spine { width: .5rem; flex: none; align-self: stretch; border-radius: 3px; background: var(--accent) }
+li:nth-child(4n+2) .spine { background: #b45a40 }
+li:nth-child(4n+3) .spine { background: #bf893c }
+li:nth-child(4n) .spine { background: #577593 }
+.arrow { margin-left: auto; font-size: 1.6rem; color: var(--muted) }
+nav { padding-top: 1rem }
+nav span { margin: auto; color: var(--muted) }
+.back { margin-bottom: 1.25rem }
+.label { margin-bottom: .6rem }
+main > h2 { margin: 2rem 0 .65rem }
+#activity:not([hidden]) { display: flex; gap: .6rem; align-items: center; justify-content: space-between; background: #f6e9c9; padding: .8rem; margin-bottom: 1.5rem; border-radius: .5rem }

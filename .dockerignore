@@ -20,3 +20,8 @@ internal/epub/**
 !internal/library/*.go
 !internal/library/*.sql
 **/*_test.go
+!editor/
+editor/**
+!editor/*.html
+!editor/*.css
+!editor/*.js

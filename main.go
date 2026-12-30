@@ -109,7 +109,7 @@ func run(ctx context.Context, addr string) error {
 	}()
 	served := make(chan error, 1)
 	go func() { served <- server.Serve(listener) }()
-	log.Printf("Serving /opds on %s", listener.Addr())
+	log.Printf("Serving /opds and /manage/ on %s", listener.Addr())
 	select {
 	case err = <-served:
 		cancel()

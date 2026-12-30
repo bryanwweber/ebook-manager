@@ -6,12 +6,20 @@
 
 One operator runs one service process against a personal SQLite catalog of
 hundreds to a few thousand books. Metadata corrections are infrequent and
-apply to one book at a time. Multiple readers may use OPDS. The operator
+apply to one book at a time. The operator may use several OPDS clients and
 accepts waiting for imports and saves to take turns. Correct metadata,
 consistent author and series groups, and safe recovery take priority over
 write throughput.
 
 ## Decisions
+
+### One access policy for the whole service
+
+The same operator uses OPDS and the mobile editor. Serve both on one host
+behind the same authenticated reverse proxy. Register `/manage/` alongside
+`/opds` and `/books/` on every startup. A separate editor switch would add
+configuration and test cases without separating users. Revisit access
+control before sharing the library with other people.
 
 ### One writer per library
 
@@ -71,9 +79,8 @@ the operator can investigate without losing the remaining files.
 internal save call waits for the writer and supports cancellation while
 waiting. The web editor will need a separate way to report a busy writer.
 
-- Keep the editor and its status information under the opt-in, protected
-  editor path. Show a persistent, accessible message near Save when an import
-  is active. Suggested wording is “Import in progress. Keep editing and save
+- Show a persistent, accessible message near Save when an import is active.
+  Suggested wording is “Import in progress. Keep editing and save
   when it finishes.” Disable Save and leave the fields and preview available.
 - Treat displayed status as advisory. An import can start between loading
   the page and tapping Save. Have the server attempt to acquire the same
