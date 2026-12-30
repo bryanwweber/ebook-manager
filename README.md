@@ -338,8 +338,9 @@ input reaching SQL queries. Keep queries fixed and bind values using SQL
 parameters. The linter runs separately from the service dependencies.
 
 GitHub Actions runs checks and builds the image on pushes and pull requests.
-Only successful tag pushes publish the tested image to
-`ghcr.io/bryanwweber/ebook-manager:<tag>`.
+Successful pushes to `main` update `ghcr.io/bryanwweber/ebook-manager:latest`.
+Successful Git tag pushes publish the tested image under the corresponding
+tag. The `latest` tag is reserved for `main`. Pull requests never publish images.
 
 ### Compare fulfillment with ACSM Input
 

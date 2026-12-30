@@ -80,16 +80,22 @@ jobs:
           cmp NOTICE "$RUNNER_TEMP/ebook-docs/NOTICE"
           tar -xOf "$RUNNER_TEMP/ebook-docs/source.tar.gz" internal/adept/fulfill.go | cmp - internal/adept/fulfill.go
       - name: Sign in to GHCR
-        if: needs.checks.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag'
+        if: needs.checks.result == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish the tested image
-        if: needs.checks.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag'
+        if: needs.checks.result == 'success' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
         run: |
-          tag=$(printf '%s' "$GITHUB_REF_NAME" | sed 's/[^a-zA-Z0-9_.-]/-/g; s/^[.-]/_/; s/^\(.\{128\}\).*/\1/')
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            tag=latest
+          else
+            tag=$(printf '%s' "$GITHUB_REF_NAME" | sed 's/[^a-zA-Z0-9_.-]/-/g; s/^[.-]/_/; s/^\(.\{128\}\).*/\1/')
+            # Reserve latest for the main branch.
+            if [[ "$tag" == latest ]]; then exit 0; fi
+          fi
           image="ghcr.io/${GITHUB_REPOSITORY,,}:$tag"
           docker tag ebook-manager "$image"
           docker push "$image"
