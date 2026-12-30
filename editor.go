@@ -31,6 +31,9 @@ var editorThemeJS []byte
 //go:embed editor/status.js
 var editorStatusJS []byte
 
+//go:embed editor/edit.js
+var editorEditJS []byte
+
 type editorPage struct {
 	Query, Letter               string
 	Letters                     []string
@@ -43,6 +46,10 @@ type editorPage struct {
 func editorHandler(db *library.DB, root *os.Root) http.Handler {
 	view := template.Must(template.New("library").Parse(editorHTML))
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /manage/edit.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Write(editorEditJS)
+	})
 	protect := http.NewCrossOriginProtection()
 	mux.Handle("POST /manage/books/{id}/preview", protect.Handler(titleHandler(db, root, false)))
 	mux.Handle("POST /manage/books/{id}/save", protect.Handler(titleHandler(db, root, true)))

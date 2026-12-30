@@ -21,8 +21,11 @@ async function checkImport() {
     if (current !== request) return;
     if (typeof importing !== "boolean") throw Error();
     if (activity.hidden && !importing) return;
+    const button = document.querySelector("#save");
+    if (button) button.disabled = importing;
     activity.hidden = false;
-    message.textContent = importing ? "Import in progress. You can still browse." : "No import in progress.";
+    const busy = button ? "Import in progress. Keep editing and save when it finishes." : "Import in progress. You can still browse.";
+    message.textContent = importing ? busy : "No import in progress.";
   } catch {
     if (current !== request) return;
     activity.hidden = false;

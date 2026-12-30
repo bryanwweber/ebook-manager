@@ -14,7 +14,7 @@ import (
 
 func TestEditorRoutes(t *testing.T) {
 	h := handler(t, t.TempDir())
-	for _, path := range []string{"/manage/", "/manage/library.css", "/manage/status.js", "/manage/theme.js", "/manage/importing"} {
+	for _, path := range []string{"/manage/", "/manage/library.css", "/manage/status.js", "/manage/edit.js", "/manage/theme.js", "/manage/importing"} {
 		w := get(h, path)
 		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 			t.Fatal(path, w)

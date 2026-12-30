@@ -11,8 +11,8 @@ and the [license notices and matching source](#license).
 The service is designed for one operator managing hundreds to a few
 thousand books, with occasional metadata edits. Run one process per library.
 It handles one import or save at a time, including the time spent waiting
-for a distributor to fulfill an ACSM ticket. A save waits for an active
-import, and the inbox waits for an active save.
+for a distributor to fulfill an ACSM ticket. The editor leaves your draft open
+during an import. The inbox waits for an active save.
 
 Readers can browse and download during imports and edits. An open download
 finishes with its original bytes. A book being replaced is briefly unavailable
@@ -20,7 +20,7 @@ for new downloads while its replacement is pending. A stale edit must be
 reviewed again if the book or its author or series groups have changed.
 
 See [the architecture decision on library writes and editor behavior](docs/decisions/0001-library-writes.md)
-for the rationale and planned mobile workflow.
+for the rationale and mobile workflow.
 
 ## Browse the catalog
 
@@ -36,13 +36,25 @@ In KOReader, open the catalog menu and choose **Search**. Search matches
 part of a title, author name, or series name across the entire library,
 ignoring case.
 
-## Inspect EPUB metadata on a phone
+## Edit EPUB titles on a phone
 
-Open `/manage/` on the same host as OPDS. The editor is **read only**
-in this release. Search by title, author or series, then select a book
+Open `/manage/` on the same host as OPDS. Search by title, author or series, then select a book
 to check the catalog's title, author order, series positions and sort names.
 The values come from SQLite and can reflect spelling choices made during
 import. PDF-only entries are omitted. OPDS contains no management links.
+
+With JavaScript enabled, open **Edit title** to change the title or sort
+title. Clear the sort title to use the display title. Tap **Review changes**
+to compare both values with the catalog. **Save changes** replaces the
+library EPUB in its original version and updates the catalog. The inbox
+copy stays untouched. Keep backups for undo. Authors and series remain
+read-only.
+
+An import disables Save. You can keep editing and reviewing while it runs.
+Tap Save yourself when the import finishes. Drafts live in the open page.
+If a save is interrupted, check the book in a new tab before retrying.
+The editor checks the book revision and file availability on every review.
+An unsupported or ambiguous EPUB can fail the final rewrite checks.
 
 - Choose **System**, **Light** or **Dark** at the top of either page. System
   follows your device. The browser remembers your selection if local

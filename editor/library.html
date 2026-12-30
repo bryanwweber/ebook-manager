@@ -7,6 +7,7 @@
   <script src="/manage/theme.js"></script>
   <link rel="stylesheet" href="/manage/library.css">
   <script defer src="/manage/status.js"></script>
+  {{if .Book}}<script defer src="/manage/edit.js"></script>{{end}}
 </head>
 <body>
 <header>
@@ -31,12 +32,40 @@
   <div class="heading">
     {{template "cover" .Book}}
     <div>
-      <p class="label">EPUB · Read only</p>
+      <p class="label">EPUB</p>
       <h1 dir="auto">{{.Book.Draft.Title}}</h1>
       <p class="sort">Sort title <bdi>{{.Book.Draft.TitleSort}}</bdi></p>
     </div>
   </div>
   {{with .Book.Draft}}
+  <details id="editor" hidden>
+    <summary>Edit title</summary>
+    <form id="draft" method="post" autocomplete="off" data-revision="{{.Revision}}">
+      <fieldset>
+        <label>Title<textarea name="title" required dir="auto" rows="2">
+{{.Title}}</textarea></label>
+        <label>Sort title<textarea name="sort" dir="auto" rows="2" aria-describedby="hint">
+{{.TitleSort}}</textarea></label>
+        <p id="hint" class="sort">Clear the sort title to use the display title.</p>
+        <button>Review changes</button>
+        <section id="review" hidden>
+          <h2 tabindex="-1">Review changes</h2>
+          <dl>
+            <dt>Title</dt>
+            <dd><span>Current</span> <bdi>{{.Title}}</bdi></dd>
+            <dd><span>New</span> <bdi id="new-title"></bdi></dd>
+            <dt>Sort title</dt>
+            <dd><span>Current</span> <bdi>{{.TitleSort}}</bdi></dd>
+            <dd><span>New</span> <bdi id="new-sort"></bdi></dd>
+          </dl>
+          <p>Saving updates the catalog and replaces the EPUB <span id="version"></span> file. There is no undo.</p>
+          <button id="save" type="button" {{if $.Importing}}disabled{{end}}>Save changes</button>
+        </section>
+      </fieldset>
+      <p role="status" id="feedback"></p>
+      <a id="current" href="" target="_blank" rel="noopener" hidden>Check current book in a new tab</a>
+    </form>
+  </details>
   <h2>Authors</h2>
   <ol>
   {{range .Authors}}
