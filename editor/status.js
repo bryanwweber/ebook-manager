@@ -1,3 +1,9 @@
+// Keep the book icon if a stored cover is missing or unreadable.
+for (const image of document.querySelectorAll(".cover img")) {
+  image.addEventListener("error", () => image.hidden = true);
+  if (image.complete && !image.naturalWidth) image.hidden = true;
+}
+
 const activity = document.querySelector("#activity");
 const message = document.querySelector("#message");
 const refresh = document.querySelector("#refresh");

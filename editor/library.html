@@ -28,10 +28,15 @@
   </div>
   {{if .Book}}
   <a class="back" href="/manage/?q={{.Query}}&amp;page={{.Page}}">← Back to library</a>
+  <div class="heading">
+    {{template "cover" .Book}}
+    <div>
+      <p class="label">Catalog metadata · Read only</p>
+      <h1 dir="auto">{{.Book.Draft.Title}}</h1>
+      <p class="sort">Sort title <bdi>{{.Book.Draft.TitleSort}}</bdi></p>
+    </div>
+  </div>
   {{with .Book.Draft}}
-  <p class="label">Catalog metadata · Read only</p>
-  <h1 dir="auto">{{.Title}}</h1>
-  <p class="sort">Sort title <bdi>{{.TitleSort}}</bdi></p>
   <h2>Authors</h2>
   <ol>
   {{range .Authors}}
@@ -59,7 +64,7 @@
   <ul class="books">
     {{range .Books}}
     <li><a href="/manage/books/{{.ID}}?q={{$.Query}}&amp;page={{$.Page}}">
-      <span class="spine" aria-hidden="true"></span>
+      {{template "cover" .}}
       <span><strong dir="auto">{{.Title}}</strong><span class="author" dir="auto">{{or .Authors "Unknown author"}}</span></span>
       <span class="arrow" aria-hidden="true">›</span>
     </a></li>
@@ -78,3 +83,12 @@
 </main>
 </body>
 </html>
+
+{{define "cover"}}
+  <span class="cover" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M12 7Q7 4 2 5v13q5-1 10 2 5-3 10-2V5q-5-1-10 2v13"/>
+    </svg>
+    {{if .HasCover}}<img src="/manage/covers/{{.ID}}" loading="lazy" decoding="async" alt="">{{end}}
+  </span>
+{{end}}

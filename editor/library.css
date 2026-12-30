@@ -62,10 +62,21 @@ strong { display: block; font-size: 1.28rem }
 .books li { padding: 0 }
 .books a { padding: 1rem .25rem; gap: 1rem }
 .books a:hover, .books a:focus-visible { background: var(--hover) }
-.spine { width: .5rem; flex: none; align-self: stretch; border-radius: 3px; background: var(--accent) }
-li:nth-child(4n+2) .spine { background: #b45a40 }
-li:nth-child(4n+3) .spine { background: #bf893c }
-li:nth-child(4n) .spine { background: #577593 }
+.cover {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  aspect-ratio: 2 / 3;
+  border-radius: 3px 5px 5px 3px;
+  background: var(--hover);
+  box-shadow: inset 4px 0 var(--line), 0 1px 3px #0002;
+  overflow: hidden;
+}
+.cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--hover) }
+.heading { display: flex; gap: 1rem; align-items: flex-start }
+.heading .cover { width: clamp(4rem, 22vw, 7rem) }
 .arrow { margin-left: auto; font-size: 1.6rem; color: var(--muted) }
 nav { padding-top: 1rem }
 nav span { margin: auto; color: var(--muted) }
