@@ -50,9 +50,10 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Write(editorEditJS)
 	})
+	mux.HandleFunc("GET /manage/authors", authorSuggestions(db))
 	protect := http.NewCrossOriginProtection()
-	mux.Handle("POST /manage/books/{id}/preview", protect.Handler(titleHandler(db, root, false)))
-	mux.Handle("POST /manage/books/{id}/save", protect.Handler(titleHandler(db, root, true)))
+	mux.Handle("POST /manage/books/{id}/preview", protect.Handler(editHandler(db, root, false)))
+	mux.Handle("POST /manage/books/{id}/save", protect.Handler(editHandler(db, root, true)))
 	mux.HandleFunc("GET /manage/covers/{id}", coverHandler(db))
 	mux.HandleFunc("GET /manage/library.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
