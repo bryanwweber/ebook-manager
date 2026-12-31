@@ -114,3 +114,17 @@ dd span { color: var(--muted) }
 #feedback:not(:empty), #current:not([hidden]) { display: block; padding-top: .9rem }
 #draft #activity { margin: 1rem 0 0; flex-wrap: wrap }
 #draft #refresh { width: auto; margin: 0 }
+
+#draft h2, #person, #warnings:not(:empty) { margin-top: 1.2rem }
+#draft ol { margin-top: .6rem }
+#draft strong { font-size: 1.1rem }
+#credits li > div { display: flex; flex-wrap: wrap; gap: .35rem }
+#draft #credits button { width: auto; flex: 1 auto; min-width: 2.8rem; padding: .4rem; margin-top: .6rem }
+#draft :is(#credits button, #matches button, #add-author, #cancel-author, #family) {
+  background: var(--surface); color: var(--accent); border: 1px solid var(--line)
+}
+#draft #matches button, #draft #family { text-align: start; margin-top: .4rem; white-space: pre-wrap }
+#person legend { font-weight: 700 }
+#identity { margin-top: 1rem }
+#warnings:not(:empty) { background: var(--notice); padding: .7rem; margin-bottom: .8rem }
+#new-credits { margin-bottom: 1.1rem }

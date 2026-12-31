@@ -1,6 +1,6 @@
 # 0001. Serialize library writes and keep drafts editable
 
-**Status** — Accepted for the library. The first mobile edits cover title and sort title.
+**Status** — Accepted for the library. The mobile editor supports titles and ordered authors.
 
 ## Context
 
@@ -78,13 +78,19 @@ the operator can investigate without losing the remaining files.
 **An import blocks saving. The user can keep editing the draft.** Interactive
 saves use `TrySaveEPUB` to acquire the writer immediately or return HTTP 423.
 The blocking call remains available for internal use. The browser submits a
-revision and title fields. The server reconstructs the draft from the catalog
+revision, title fields and an ordered list only when editing authors.
+Omitting credits preserves the catalog list. An explicit empty list removes
+all credits. Existing IDs carry both spellings. A correction retains the ID
+only if the author belongs solely to this book. Always recheck this in the
+library because an import can change usage after the page loads.
+
+The server reconstructs the draft from the catalog
 and returns a digest of the full normalized preview. On save it repeats the
 preview and compares the digest before attempting the write. This keeps no
 server-side drafts. The digest detects stale reviews and provides no access
 control. The same proxy policy applies to reads and writes.
 
-The following rules also apply as author and series editing is added.
+The following rules also apply as series editing is added.
 
 - Show a persistent, accessible message near Save when an import is active.
   Suggested wording is “Import in progress. Keep editing and save

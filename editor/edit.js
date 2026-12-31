@@ -1,3 +1,5 @@
+import { authorDraft } from "./authors.js";
+
 const editor = document.querySelector("#editor");
 const draft = document.querySelector("#draft");
 const fields = draft.querySelector("fieldset");
@@ -8,6 +10,7 @@ const save = document.querySelector("#save");
 let confirmation;
 let updated;
 
+const authors = authorDraft(clearReview);
 editor.hidden = false;
 editor.addEventListener("toggle", () => {
   // Keep import status beside the save control while the editor is open.
@@ -24,18 +27,19 @@ function clearReview() {
 draft.addEventListener("input", clearReview);
 draft.addEventListener("submit", event => {
   event.preventDefault();
-  submitTitle(false);
+  submitEdit(false);
 });
-save.addEventListener("click", () => submitTitle(true));
+save.addEventListener("click", () => submitEdit(true));
 
-async function submitTitle(saving) {
-  if (fields.disabled) return;
+async function submitEdit(saving) {
+  if (fields.disabled || authors.editing()) return;
   if (updated) {
     // Only adopt the new baseline on an explicit request for another review.
     draft.dataset.revision = updated.Revision;
     updated = undefined;
   }
   const body = new URLSearchParams(new FormData(draft));
+  authors.appendTo(body);
   body.set("revision", draft.dataset.revision);
   if (saving) body.set("review", confirmation);
   fields.disabled = true;
@@ -57,7 +61,8 @@ async function submitTitle(saving) {
         document.querySelector(".heading bdi").textContent = updated.Sort;
         document.querySelector("#old-title").textContent = updated.Title;
         document.querySelector("#old-sort").textContent = updated.Sort;
-        feedback.textContent = "Review expired. Compare your draft with the current book above, then review again.";
+        authors.refresh(updated.Authors);
+        feedback.textContent = "Review expired. Compare your draft with the current book, check shared authors, then review again.";
         return;
       }
       if (response.status >= 500) currentBook.hidden = false;
@@ -81,6 +86,8 @@ async function submitTitle(saving) {
     document.querySelector("#new-title").textContent = result.Title;
     document.querySelector("#new-sort").textContent = result.Sort;
     document.querySelector("#version").textContent = result.Version;
+    authors.review(result.Authors);
+    document.querySelector("#warnings").textContent = (result.Warnings || []).join(" ");
     confirmation = result.Review;
     review.hidden = false;
     review.querySelector("h2").focus();

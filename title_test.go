@@ -18,36 +18,43 @@ import (
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
+func editorFixture(t *testing.T, version string) (*library.DB, *os.Root, http.Handler, string) {
+	t.Helper()
+	dir := t.TempDir()
+	db := openDB(t, dir)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { root.Close() })
+	h := routes(root, db)
+	data := sampleEPUB(t, map[string]string{
+		"META-INF/container.xml": `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="text/book.opf"/></rootfiles></container>`,
+		"text/book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="` + version + `" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">one</dc:identifier><dc:title>Old</dc:title><dc:creator>Ada</dc:creator></metadata>
+        <manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest>
+        <spine><itemref idref="c"/></spine></package>`,
+	})
+	write(t, filepath.Join(dir, "one.epub"), data)
+	ctx := t.Context()
+	m, err := metadata.Extract(strings.NewReader(data), int64(len(data)), "EPUB")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.AddBook(ctx, m, library.File{Format: "EPUB", Path: "one.epub", Size: int64(len(data))}, fmt.Sprintf("%x", sha256.Sum256([]byte(data)))); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err = db.QueryRow("SELECT id FROM books").Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return db, root, h, id
+}
+
 func TestTitleEditor(t *testing.T) {
 	for _, version := range []string{"2.0", "3.0"} {
 		t.Run(version, func(t *testing.T) {
-			dir := t.TempDir()
-			db := openDB(t, dir)
-			root, err := os.OpenRoot(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer root.Close()
-			h := routes(root, db)
-			data := sampleEPUB(t, map[string]string{
-				"META-INF/container.xml": `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="text/book.opf"/></rootfiles></container>`,
-				"text/book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="` + version + `" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">one</dc:identifier><dc:title>Old</dc:title><dc:creator>Ada</dc:creator></metadata>
-        <manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest>
-        <spine><itemref idref="c"/></spine></package>`,
-			})
-			write(t, filepath.Join(dir, "one.epub"), data)
+			db, root, h, id := editorFixture(t, version)
 			ctx := t.Context()
-			m, err := metadata.Extract(strings.NewReader(data), int64(len(data)), "EPUB")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err = db.AddBook(ctx, m, library.File{Format: "EPUB", Path: "one.epub", Size: int64(len(data))}, fmt.Sprintf("%x", sha256.Sum256([]byte(data)))); err != nil {
-				t.Fatal(err)
-			}
-			var id string
-			if err = db.QueryRow("SELECT id FROM books").Scan(&id); err != nil {
-				t.Fatal(err)
-			}
 			before, err := db.Editable(ctx, id)
 			if err != nil {
 				t.Fatal(err)
@@ -76,7 +83,7 @@ func TestTitleEditor(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer imp.Close()
-			var review titleReview
+			var review editReview
 			body := post("preview", 200)
 			if err = json.Unmarshal([]byte(body), &review); err != nil || review.Title != "The <New> & Better" || review.Sort != "<New> & Better, The" || review.Version != version || review.Review == "" || strings.Contains(body, "one.epub") {
 				t.Fatal(body, err)
@@ -98,7 +105,7 @@ func TestTitleEditor(t *testing.T) {
 			}
 			form.Set("sort", review.Sort)
 			post("save", 204)
-			var latest currentTitle
+			var latest currentEdit
 			if err := json.Unmarshal([]byte(post("save", 409)), &latest); err != nil || latest.Title != review.Title || latest.Sort != review.Sort || latest.Revision != strconv.FormatInt(before.Draft.Revision+1, 10) {
 				t.Fatal(latest, err)
 			}

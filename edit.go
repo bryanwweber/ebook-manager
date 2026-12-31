@@ -14,15 +14,18 @@ import (
 	"github.com/bryanwweber/ebook-manager/internal/library"
 )
 
-type titleReview struct {
+type editReview struct {
 	Title, Sort, Version, Review string
+	Authors                      []authorCredit
+	Warnings                     []string
 }
 
-type currentTitle struct {
+type currentEdit struct {
 	Title, Sort, Revision string
+	Authors               []authorCredit
 }
 
-func titleHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
+func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Require a header that a cross-origin HTML form cannot supply.
 		if r.Header.Get("X-Editor") != "1" {
@@ -38,7 +41,7 @@ func titleHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 		revision, err := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
 		_, badID := uuid.Parse(id)
 		if err != nil || badID != nil || len(r.PostForm["title"]) != 1 || len(r.PostForm["sort"]) != 1 {
-			http.Error(w, "Invalid title form.", http.StatusBadRequest)
+			http.Error(w, "Invalid metadata form.", http.StatusBadRequest)
 			return
 		}
 
@@ -60,7 +63,7 @@ func titleHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 			if b, ok := load(); ok {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusConflict)
-				json.NewEncoder(w).Encode(currentTitle{b.Draft.Title, b.Draft.TitleSort, strconv.FormatInt(b.Draft.Revision, 10)})
+				json.NewEncoder(w).Encode(currentEdit{b.Draft.Title, b.Draft.TitleSort, strconv.FormatInt(b.Draft.Revision, 10), credits(b.Draft.Authors, b.AuthorUses)})
 			}
 		}
 		b, ok := load()
@@ -86,10 +89,15 @@ func titleHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 			http.Error(w, "This EPUB cannot be edited safely.", http.StatusUnprocessableEntity)
 			return
 		}
-		// Only accept title fields. Keep ordered credits and exact series text
-		// from the catalog, even if a client submits extra form fields.
 		d := b.Draft
 		d.Title, d.TitleSort = r.PostForm.Get("title"), r.PostForm.Get("sort")
+		if raw, present := r.PostForm["credits"]; present {
+			d.Authors, ok = readCredits(raw)
+			if !ok {
+				http.Error(w, "Invalid author list.", http.StatusBadRequest)
+				return
+			}
+		}
 		p, err := db.PreviewEdit(ctx, id, d, info.Version)
 		var field *library.FieldError
 		switch {
@@ -117,7 +125,7 @@ func titleHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 		review := fmt.Sprintf("%x", sha256.Sum256(data))
 		if !save {
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(titleReview{p.After.Title, p.After.TitleSort, info.Version, review})
+			json.NewEncoder(w).Encode(editReview{p.After.Title, p.After.TitleSort, info.Version, review, credits(p.After.Authors, p.Before.AuthorUses), p.Warnings})
 			return
 		}
 		if r.PostForm.Get("review") != review {

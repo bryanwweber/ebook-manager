@@ -12,6 +12,8 @@ import (
 // Original when correcting a name to retain its ID and linked metadata.
 type Author struct {
 	Name, Sort, Original string
+	// New forbids matching a different person with the same display name.
+	New bool
 }
 
 var errAuthor = errors.New("cannot safely identify or replace EPUB author credits")
@@ -157,6 +159,13 @@ func (p *packageDocument) setAuthors(authors []Author) error {
 			return errAuthor
 		}
 		seen[a.Name] = true
+		sorts[i] = cmp.Or(strings.TrimSpace(a.Sort), a.Name)
+		if a.New {
+			if a.Original != "" {
+				return errAuthor
+			}
+			continue
+		}
 		key := cmp.Or(a.Original, a.Name)
 		c, found := existing[key]
 		if !found && a.Original != "" {
@@ -164,7 +173,6 @@ func (p *packageDocument) setAuthors(authors []Author) error {
 		}
 		delete(existing, key)
 		ordered[i] = c
-		sorts[i] = cmp.Or(strings.TrimSpace(a.Sort), a.Name)
 	}
 	for _, c := range existing {
 		if !c.removable() {

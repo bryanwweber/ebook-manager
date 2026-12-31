@@ -303,3 +303,36 @@ func TestImportSerializesWritesButAllowsDownloads(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+func TestSameNameAuthorIdentities(t *testing.T) {
+	const linked = `<dc:creator id="a">Ada</dc:creator><meta refines="#a" property="alternate-script" xml:lang="ja">原文</meta>`
+	ctx := t.Context()
+	for _, first := range []bool{false, true} {
+		db, root, id, _ := editableArchive(t, targetPath, "3.0", linked)
+		b, err := db.Editable(ctx, id)
+		checkRecovery(t, err)
+		corrected := b.Draft.Authors[0]
+		corrected.Name, corrected.Rename = "Ada Lovelace", true
+		fresh := Selection{SortableName: metadata.SortableName{Name: "Ada"}}
+		d := b.Draft
+		d.Authors = []Selection{fresh}
+		p, err := db.PreviewEdit(ctx, id, d, "3.0")
+		checkRecovery(t, err)
+		if err = db.SaveEPUB(ctx, root, p); err == nil {
+			t.Fatal("transferred a linked credit to another author")
+		}
+		d.Authors = []Selection{fresh, corrected}
+		if !first {
+			slices.Reverse(d.Authors)
+		}
+		p, err = db.PreviewEdit(ctx, id, d, "3.0")
+		checkRecovery(t, err)
+		checkRecovery(t, db.SaveEPUB(ctx, root, p))
+		got, m := savedBook(t, db, root, id, "3.0")
+		for i, a := range d.Authors {
+			if m.Authors[i].Name != a.Name || (got.Authors[i].ID == corrected.ID) != a.Rename {
+				t.Fatal(first, got, m)
+			}
+		}
+	}
+}

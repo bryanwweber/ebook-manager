@@ -7,7 +7,7 @@
   <script src="/manage/theme.js"></script>
   <link rel="stylesheet" href="/manage/library.css">
   <script defer src="/manage/status.js"></script>
-  {{if and .Book (not .Book.PublicationPending)}}<script defer src="/manage/edit.js"></script>{{end}}
+  {{if and .Book (not .Book.PublicationPending)}}<script type="module" src="/manage/edit.js"></script>{{end}}
 </head>
 <body>
 <header>
@@ -42,7 +42,7 @@
   <p role="alert">The catalog has changed, but EPUB replacement is pending. Reload to check again. If this persists, restart the service for recovery.</p>
   {{else}}
   <details id="editor" hidden>
-    <summary>Edit title</summary>
+    <summary>Edit title and authors</summary>
     <form id="draft" method="post" autocomplete="off" data-revision="{{.Revision}}">
       <fieldset>
         <label>Title<textarea name="title" required dir="auto" rows="2">
@@ -50,7 +50,21 @@
         <label>Sort title<textarea name="sort" dir="auto" rows="2" aria-describedby="hint">
 {{.TitleSort}}</textarea></label>
         <p id="hint" class="sort">Clear the sort title to use the display title.</p>
-        <button>Review changes</button>
+        <h2>Authors in credit order</h2>
+        <ol id="credits" data-authors="{{$.AuthorJSON}}"></ol>
+        <button type="button" id="add-author">Add author</button>
+        <fieldset id="person" hidden disabled>
+          <legend>Author details</legend>
+          <label>Display name<textarea id="person-name" rows="1" dir="auto"></textarea></label>
+          <p class="sort" role="status" id="match-status"></p>
+          <div id="matches"></div>
+          <label>Sort name<textarea id="person-sort" rows="1" dir="auto"></textarea></label>
+          <button type="button" id="family" hidden></button>
+          <p class="sort" id="identity"></p>
+          <button type="button" id="apply-author"></button>
+          <button type="button" id="cancel-author">Cancel</button>
+        </fieldset>
+        <button id="preview">Review changes</button>
         <section id="review" hidden>
           <h2 tabindex="-1">Review changes</h2>
           <dl>
@@ -61,6 +75,13 @@
             <dd><span>Current</span> <bdi id="old-sort">{{.TitleSort}}</bdi></dd>
             <dd><span>New</span> <bdi id="new-sort"></bdi></dd>
           </dl>
+          <div id="author-review" hidden>
+            <h2>Current authors</h2>
+            <ol id="old-credits"></ol>
+            <h2>Proposed authors</h2>
+            <ol id="new-credits"></ol>
+          </div>
+          <p id="warnings"></p>
           <p>Saving updates the catalog and replaces the EPUB <span id="version"></span> file. There is no undo.</p>
           <button id="save" type="button" {{if $.Importing}}disabled{{end}}>Save changes</button>
         </section>
@@ -71,7 +92,7 @@
   </details>
   {{end}}
   <h2>Authors</h2>
-  <ol>
+  <ol id="authors">
   {{range .Authors}}
     <li><strong><bdi>{{.Name}}</bdi></strong><p class="sort">Sort name <bdi>{{.Sort}}</bdi></p></li>
   {{else}}<li class="empty">No authors recorded</li>{{end}}
