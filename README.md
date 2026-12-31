@@ -71,7 +71,10 @@ If a save is interrupted, check the book in a new tab before retrying.
 If the book changed, the page shows the current metadata and keeps your draft
 for a fresh review. If EPUB replacement stays pending, restart the service
 for recovery before editing again.
-An unsupported or ambiguous EPUB can fail the final rewrite checks.
+Save checks the original file against the catalog digest and verifies the
+replacement ZIP and its contents before publication. An unsupported or
+ambiguous EPUB can fail these checks. Leave library files unchanged while
+the service is running.
 
 - Choose **System**, **Light** or **Dark** at the top of either page. System
   follows your device. The browser remembers your selection if local

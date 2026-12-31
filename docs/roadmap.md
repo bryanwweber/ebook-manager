@@ -49,7 +49,7 @@ before changing the save path. These constraints apply throughout.
 
 ## Next milestone — simplify library writes
 
-Stages 1 and 2 are implemented. Stage 3 is next. The [write decision](decisions/0001-library-writes.md)
+Stages 1–3 are implemented. Stage 4 is next. The [write decision](decisions/0001-library-writes.md)
 describes the transition from the deployed v4 catalog. Keep the single
 inbox watcher, PDF support, OPDS feeds, proxy policy and ADEPT processing
 unchanged apart from the download limit. Internal APIs may change freely.
@@ -69,7 +69,7 @@ unchanged apart from the download limit. Internal APIs may change freely.
   Reopen **Change** and choose **Use new author**. The preserved correction
   should save as a separate identity without retyping either spelling.
 
-### 2. Let saves proceed during fulfillment (implemented)
+### 2. Let saves proceed during fulfillment (implemented in [#23](https://github.com/bryanwweber/ebook-manager/pull/23))
 
 The [inbox](../inbox.go) prepares books outside the writer and serializes
 local publication with [cancellable saves](decisions/0001-library-writes.md#writer-scope).
@@ -82,21 +82,21 @@ The editor no longer polls import status or disables Save during imports.
 - Verify no status requests occur on focus, page show or after 15 seconds.
   Confirm a newly shared author still forces review with the draft intact.
 
-### 3. Reduce work per save
+### 3. Reduce work per save (implemented)
 
-- Inspect package metadata once, reusing it for credit and series matching.
-  Aim for one source pass, allowing a second for ZIP copying. Check the
-  source digest once at entry and hash the replacement once. Skip cover
-  decoding and output metadata extraction. Remove `internal/metadata/stage.go`
-  and its tests after moving preservation cases to focused EPUB tests.
-- Keep meaningful ZIP readability and payload checks in
-  [Rewrite](../internal/epub/rewrite.go). Give an empty `Edit{}` a clear
-  error. Test that unrelated entries survive and ambiguous edits fail.
-- Replace the second transactional preview and whole-object
-  `reflect.DeepEqual` with revision and group checks. Keep the review
-  digest initially. Test HTTP 409 with current data and an intact draft
-  for stale tabs. Document why `X-Editor` is needed alongside cross-origin
-  protection or remove it with request validation tests.
+- [Save](../internal/library/save.go) reuses the inspected package and
+  hashes the source and replacement once each. Cover decoding and full
+  metadata extraction stay off the save path.
+- [Rewrite](../internal/epub/rewrite.go) rejects empty or ambiguous edits,
+  checks the output package identity and verifies ZIP payloads. Round-trip
+  tests check unrelated entries, author order and exact series positions.
+- The [write transaction](../internal/library/journal.go) checks the revision,
+  file and group state without recreating the preview. Keep the review
+  digest. Verify that a stale tab receives HTTP 409 with current metadata
+  and keeps its draft until the operator requests another review.
+- Keep `X-Editor` because ordinary HTML forms cannot set it. Go’s
+  cross-origin protection permits requests without either origin header
+  (`Origin` or `Sec-Fetch-Site`).
 
 ### 4. Replace the journal and ship schema v5 together
 
