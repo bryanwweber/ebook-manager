@@ -88,7 +88,8 @@ func pendingBook(t *testing.T, targetPath string) (*DB, *os.Root, string, []byte
 	f, err := root.OpenFile(stage, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 	checkRecovery(t, err)
 	edit := epub.Edit{Series: []epub.Series{{Name: "Journal", Position: "1.10"}, {Name: "Arc", Position: "1.1"}}}
-	checkRecovery(t, metadata.StageEPUB(ctx, src, src.Size(), f, edit))
+	_, err = epub.Rewrite(ctx, src, src.Size(), f, edit)
+	checkRecovery(t, err)
 	checkRecovery(t, f.Sync())
 	checkRecovery(t, f.Close())
 	data, err := root.ReadFile(stage)

@@ -79,8 +79,8 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 			http.Error(w, "This EPUB is unavailable. Check the library before editing.", http.StatusServiceUnavailable)
 			return
 		}
-		info, err := epub.Inspect(src, file.File.Size)
-		src.Close()
+		defer src.Close()
+		source, err := epub.Open(src, file.File.Size)
 		if file.SHA256 != b.SHA256 {
 			conflict()
 			return
@@ -98,7 +98,7 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 				return
 			}
 		}
-		p, err := db.PreviewEdit(ctx, id, d, info.Version)
+		p, err := db.PreviewEdit(ctx, id, d, source.Info().Version)
 		var field *library.FieldError
 		switch {
 		case errors.Is(err, library.ErrEditConflict):
@@ -125,14 +125,14 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 		review := fmt.Sprintf("%x", sha256.Sum256(data))
 		if !save {
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(editReview{p.After.Title, p.After.TitleSort, info.Version, review, credits(p.After.Authors, p.Before.AuthorUses), p.Warnings})
+			json.NewEncoder(w).Encode(editReview{p.After.Title, p.After.TitleSort, source.Info().Version, review, credits(p.After.Authors, p.Before.AuthorUses), p.Warnings})
 			return
 		}
 		if r.PostForm.Get("review") != review {
 			conflict()
 			return
 		}
-		err = db.SaveEPUB(ctx, root, p)
+		err = db.SaveEPUB(ctx, root, p, source)
 		switch {
 		case err == nil:
 			w.WriteHeader(http.StatusNoContent)

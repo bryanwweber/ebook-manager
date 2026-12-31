@@ -83,6 +83,10 @@ func (db *DB) finishEPUBEdit(ctx context.Context, root *os.Root, operation strin
 	if err := installEPUB(dir, path.Base(name), stageName(id), old, next); err != nil {
 		return fmt.Errorf("install %q: %w", name, err)
 	}
+	return db.clearPending(ctx, operation)
+}
+
+func (db *DB) clearPending(ctx context.Context, operation string) error {
 	result, err := db.ExecContext(ctx, "DELETE FROM pending_epub_edits WHERE operation_id=?", operation)
 	if err != nil {
 		return err

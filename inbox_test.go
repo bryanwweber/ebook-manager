@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/bryanwweber/ebook-manager/internal/adept"
+	"github.com/bryanwweber/ebook-manager/internal/epub"
 	"github.com/bryanwweber/ebook-manager/internal/library"
 )
 
@@ -262,7 +263,11 @@ func TestSaveDuringFulfillment(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	err = db.SaveEPUB(ctx, root, preview)
+	source, err := epub.Open(bytes.NewReader(original), int64(len(original)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.SaveEPUB(ctx, root, preview, source)
 	close(release)
 	if importErr := <-done; importErr != nil || err != nil {
 		t.Fatalf("save: %v, import: %v", err, importErr)

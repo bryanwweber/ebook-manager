@@ -17,6 +17,19 @@ import (
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
+func saveReviewed(db *DB, ctx context.Context, root *os.Root, p EditPreview) error {
+	f, file, err := db.OpenDownload(ctx, root, p.Before.File.ID)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	source, err := epub.Open(f, file.File.Size)
+	if err != nil {
+		return err
+	}
+	return db.SaveEPUB(ctx, root, p, source)
+}
+
 func savedBook(t *testing.T, db *DB, root *os.Root, id, version string) (EditDraft, metadata.Metadata) {
 	t.Helper()
 	ctx := t.Context()
@@ -65,8 +78,8 @@ func TestSaveEPUB(t *testing.T) {
 			}
 			p, err := db.PreviewEdit(ctx, id, d, version)
 			checkRecovery(t, err)
-			checkRecovery(t, db.SaveEPUB(ctx, root, p))
-			if err := db.SaveEPUB(ctx, root, p); !errors.Is(err, ErrEditConflict) {
+			checkRecovery(t, saveReviewed(db, ctx, root, p))
+			if err := saveReviewed(db, ctx, root, p); !errors.Is(err, ErrEditConflict) {
 				t.Fatal(err)
 			}
 			previous, err := io.ReadAll(old)
@@ -92,7 +105,7 @@ func TestSaveEPUB(t *testing.T) {
 			}
 			p, err = db.PreviewEdit(ctx, id, d, version)
 			checkRecovery(t, err)
-			checkRecovery(t, db.SaveEPUB(ctx, root, p))
+			checkRecovery(t, saveReviewed(db, ctx, root, p))
 			d, m = savedBook(t, db, root, id, version)
 			if m.Authors[0].Name != "Ada Lin" || m.Authors[1].Name != "Jo Day" || d.Revision != 2 {
 				t.Fatal(m)
@@ -103,7 +116,7 @@ func TestSaveEPUB(t *testing.T) {
 			d.Series, d.Authors = nil, nil
 			p, err = db.PreviewEdit(ctx, id, d, version)
 			checkRecovery(t, err)
-			checkRecovery(t, db.SaveEPUB(ctx, root, p))
+			checkRecovery(t, saveReviewed(db, ctx, root, p))
 			d, m = savedBook(t, db, root, id, version)
 			if len(m.Series)+len(m.Authors)+len(d.Series)+len(d.Authors) != 0 {
 				t.Fatal(d, m)
@@ -131,7 +144,7 @@ func TestSaveFailure(t *testing.T) {
 				err = root.WriteFile(targetPath, data, 0600)
 			}
 			checkRecovery(t, err)
-			err = db.SaveEPUB(ctx, root, p)
+			err = saveReviewed(db, ctx, root, p)
 			if err == nil {
 				t.Fatal("expected failure")
 			}
@@ -176,7 +189,7 @@ func TestCompetingSaves(t *testing.T) {
 	checkRecovery(t, err)
 	results := make(chan error, 2)
 	for range 2 {
-		go func() { results <- db.SaveEPUB(ctx, root, p) }()
+		go func() { results <- saveReviewed(db, ctx, root, p) }()
 	}
 	first, second := <-results, <-results
 	if first == nil {
@@ -228,7 +241,7 @@ func TestSaveRefusesCollapsedLists(t *testing.T) {
 		}
 		p, err := db.PreviewEdit(ctx, id, d, "3.0")
 		checkRecovery(t, err)
-		err = db.SaveEPUB(ctx, root, p)
+		err = saveReviewed(db, ctx, root, p)
 		if field == "title" {
 			checkRecovery(t, err)
 		} else if !errors.Is(err, errIncompleteList) {
@@ -249,7 +262,7 @@ func TestSaveSeriesSort(t *testing.T) {
 			d := EditDraft{Title: "Book", TitleSort: "Book", Series: []SeriesSelection{{Selection: Selection{SortableName: metadata.SortableName{Name: "Journal"}}, Position: "1.10"}}}
 			p, err := db.PreviewEdit(ctx, id, d, version)
 			checkRecovery(t, err)
-			checkRecovery(t, db.SaveEPUB(ctx, root, p))
+			checkRecovery(t, saveReviewed(db, ctx, root, p))
 			old, err := root.Stat(targetPath)
 			checkRecovery(t, err)
 			_, err = db.Exec("UPDATE book_series SET position_text=NULL")
@@ -259,7 +272,7 @@ func TestSaveSeriesSort(t *testing.T) {
 			d.Series[0].Rename = true
 			p, err = db.PreviewEdit(ctx, id, d, version)
 			checkRecovery(t, err)
-			checkRecovery(t, db.SaveEPUB(ctx, root, p))
+			checkRecovery(t, saveReviewed(db, ctx, root, p))
 			d, m := savedBook(t, db, root, id, version)
 			if d.Revision != 2 || d.Series[0].Sort != "New sort" || p.After.Series[0].Position != "1.1" {
 				t.Fatal(d, p)
@@ -292,12 +305,12 @@ func TestImportSerializesWritesButAllowsDownloads(t *testing.T) {
 	// A canceled request must leave no stage and must not run later.
 	wait, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
-	if err := db.SaveEPUB(wait, root, p); !errors.Is(err, context.DeadlineExceeded) {
+	if err := saveReviewed(db, wait, root, p); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
 	checkStages(t, db, 0)
 	imp.Close()
-	checkRecovery(t, db.SaveEPUB(ctx, root, p))
+	checkRecovery(t, saveReviewed(db, ctx, root, p))
 	d, _ := savedBook(t, db, root, id, "3.0")
 	if d.Revision != 1 || d.Title != "Changed" {
 		t.Fatal(d)
@@ -318,7 +331,7 @@ func TestSameNameAuthorIdentities(t *testing.T) {
 		d.Authors = []Selection{fresh}
 		p, err := db.PreviewEdit(ctx, id, d, "3.0")
 		checkRecovery(t, err)
-		if err = db.SaveEPUB(ctx, root, p); err == nil {
+		if err = saveReviewed(db, ctx, root, p); err == nil {
 			t.Fatal("transferred a linked credit to another author")
 		}
 		d.Authors = []Selection{fresh, corrected}
@@ -327,7 +340,7 @@ func TestSameNameAuthorIdentities(t *testing.T) {
 		}
 		p, err = db.PreviewEdit(ctx, id, d, "3.0")
 		checkRecovery(t, err)
-		checkRecovery(t, db.SaveEPUB(ctx, root, p))
+		checkRecovery(t, saveReviewed(db, ctx, root, p))
 		got, m := savedBook(t, db, root, id, "3.0")
 		for i, a := range d.Authors {
 			if m.Authors[i].Name != a.Name || (got.Authors[i].ID == corrected.ID) != a.Rename {
