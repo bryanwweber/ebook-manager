@@ -97,9 +97,15 @@ export function authorDraft(clearReview) {
         " books share this author. Choose a match or create a separate author for this book.";
     }
     apply.textContent = correct ? "Correct this author" : "Use new author";
-    apply.onclick = () => choose({
-      ID: correct ? linked.ID : "0", Rename: correct, Name: name.value, Sort: sort.value
-    });
+    apply.onclick = () => {
+      // A conflict can leave a draft correction on a now-shared identity.
+      const selected = linked ?? author;
+      if (selected && name.value === selected.Name && sort.value === selected.Sort) {
+        choose(selected);
+        return;
+      }
+      choose({ID: correct ? linked.ID : "0", Rename: correct, Name: name.value, Sort: sort.value});
+    };
     search();
     name.focus();
   }
@@ -142,7 +148,10 @@ export function authorDraft(clearReview) {
   document.querySelector("#cancel-author").addEventListener("click", () => finish(index));
   render(list, authors, controls);
 
-  const changed = () => authors.length !== original.length || authors.some((a, i) => a !== original[i]);
+  const changed = () => authors.length !== original.length || authors.some((a, i) => {
+    const old = original[i];
+    return a.ID !== old.ID || a.Name !== old.Name || a.Sort !== old.Sort || a.Rename !== old.Rename;
+  });
   return {
     editing: () => !panel.hidden,
     appendTo(body) {

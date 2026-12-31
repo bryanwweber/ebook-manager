@@ -4,11 +4,14 @@ import (
 	"archive/zip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/bryanwweber/ebook-manager/internal/epub"
 )
 
 func filename(title string) string {
@@ -38,18 +41,28 @@ func filename(title string) string {
 	return name
 }
 
+var ErrDownloadTooLarge = fmt.Errorf("book download exceeds %d MiB", epub.MaxSize>>20)
+
 func download(ctx context.Context, work, src, title string, rights []byte, resource string) (string, error) {
 	body, err := send(ctx, src, nil)
 	if err != nil {
 		return "", err
 	}
 	defer body.Close()
+	return saveDownload(body, epub.MaxSize, work, title, rights, resource)
+}
+
+func saveDownload(body io.Reader, limit int64, work, title string, rights []byte, resource string) (string, error) {
 	tmp, err := os.CreateTemp(work, ".download-*")
 	if err != nil {
 		return "", err
 	}
+	defer os.Remove(tmp.Name())
 	defer tmp.Close()
-	size, err := io.Copy(tmp, body)
+	size, err := io.Copy(tmp, io.LimitReader(body, limit+1))
+	if size > limit {
+		return "", ErrDownloadTooLarge
+	}
 	if err != nil {
 		return "", err
 	}

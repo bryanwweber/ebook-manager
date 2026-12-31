@@ -162,6 +162,9 @@ func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) erro
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if errors.Is(err, adept.ErrDownloadTooLarge) {
+			return adept.ErrDownloadTooLarge
+		}
 		if errors.Is(err, adept.ErrProcessing) {
 			return adept.ErrProcessing
 		}

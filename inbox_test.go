@@ -188,18 +188,22 @@ func TestShutdownCancelsImport(t *testing.T) {
 	}
 }
 
-func TestProcessingFailureDoesNotPublish(t *testing.T) {
-	i, _ := newInbox(t)
-	i.fulfill = func(_ context.Context, _ *library.DB, _ string, _ []byte, work string) error {
-		write(t, filepath.Join(work, "licensed.epub"), "encrypted")
-		write(t, filepath.Join(work, ".processed-partial"), "partial")
-		return fmt.Errorf("%w: private license", adept.ErrProcessing)
-	}
-	if err := i.importBook(t.Context(), "test.acsm", []byte("ticket")); err != adept.ErrProcessing {
-		t.Fatalf("expected only the safe processing error, got %v", err)
-	}
-	if files, err := os.ReadDir(i.cfg.library); err != nil || len(files) != 1 || files[0].Name() != "library.db" {
-		t.Fatal("failed processing left a receipt or a staged file", files, err)
+func TestFulfillmentFailureDoesNotPublish(t *testing.T) {
+	for _, failure := range []error{adept.ErrProcessing, adept.ErrDownloadTooLarge} {
+		t.Run(failure.Error(), func(t *testing.T) {
+			i, _ := newInbox(t)
+			i.fulfill = func(_ context.Context, _ *library.DB, _ string, _ []byte, work string) error {
+				write(t, filepath.Join(work, "licensed.epub"), "encrypted")
+				write(t, filepath.Join(work, ".processed-partial"), "partial")
+				return fmt.Errorf("%w: private license", failure)
+			}
+			if err := i.importBook(t.Context(), "test.acsm", []byte("ticket")); err != failure {
+				t.Fatalf("expected only the safe fulfillment error, got %v", err)
+			}
+			if files, err := os.ReadDir(i.cfg.library); err != nil || len(files) != 1 || files[0].Name() != "library.db" {
+				t.Fatal("failed fulfillment left a receipt or a staged file", files, err)
+			}
+		})
 	}
 }
 

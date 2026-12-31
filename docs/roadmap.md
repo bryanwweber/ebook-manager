@@ -49,21 +49,25 @@ before changing the save path. These constraints apply throughout.
 
 ## Next milestone — simplify library writes
 
-These are planned changes. The [write decision](decisions/0001-library-writes.md)
+Stage 1 is implemented. Stage 2 is next. The [write decision](decisions/0001-library-writes.md)
 describes the transition from the deployed v4 catalog. Keep the single
 inbox watcher, PDF support, OPDS feeds, proxy policy and ADEPT processing
 unchanged apart from the download limit. Internal APIs may change freely.
 
-### 1. Fix two independent bugs
+### 1. Fix two independent bugs (implemented)
 
-- Bound the stream in [download](../internal/adept/book.go) to the direct
-  EPUB input limit (512 MiB). Read at most one extra byte to detect overflow
-  even without a Content-Length. Test the boundary and verify an oversized
-  response leaves a clear error, no temporary download and no receipt.
-- In [the author dialog](../editor/authors.js), compare credit values
-  instead of object references. On a shared credit, tap **Change** and
-  **Use new author** without editing either spelling. Verify the original
-  ID survives and no duplicate is submitted. Test a real change too.
+- [Distributor downloads](../internal/adept/book.go) use the direct EPUB
+  input limit (512 MiB). One extra byte detects overflow even without
+  a Content-Length. Oversized responses leave a clear error, no temporary
+  download and no receipt.
+- The [author dialog](../editor/authors.js) compares credit values. On a shared
+  credit, tap **Change** and **Use new author** without editing either
+  spelling. Verify the original ID survives and the preview request omits
+  `credits`. Repeat with a changed sort name and verify the preview submits
+  a new author with ID `"0"`.
+- If an import makes a reviewed correction shared, verify Save returns 409.
+  Reopen **Change** and choose **Use new author**. The preserved correction
+  should save as a separate identity without retyping either spelling.
 
 ### 2. Let saves proceed during fulfillment
 

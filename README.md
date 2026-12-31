@@ -52,8 +52,10 @@ title to use the display title. Series are read-only.
   `#` identifies the catalog author. Check the example book and book count
   to distinguish people with similar names. Matches include PDF authors.
 - If only this book uses an author, **Correct this author** keeps that
-  identity. For a shared name, **Use new author** creates a separate entry
-  for this book. Check for existing matches before creating a new one.
+  identity. For a shared name, change either spelling and tap **Use new
+  author** to create a separate entry for this book. Keeping both catalog
+  spellings preserves the selected identity. Check for existing matches before
+  creating a new one.
 - For a new or corrected name, review the optional sort suggestion. It moves
   the last word first. Tap it to apply it, enter a different sort name or
   leave the sort field empty to use the display name.
@@ -277,6 +279,8 @@ Drop an `.acsm` file in the inbox. The watcher also accepts `.ascm` and
 uppercase extensions. It scans the top level on startup and every five
 seconds, waiting for two matching observations before submitting a ticket.
 
+- The download limit is 512 MiB for both EPUB and PDF. Oversized downloads
+  leave no receipt.
 - The inbox can be read-only. Each successful download goes into a library
   subdirectory named for the ticket's SHA-256 digest. Keeping that directory
   prevents another fulfillment after a restart or a ticket rename.
