@@ -188,7 +188,7 @@ func (db *DB) PreviewEdit(ctx context.Context, id string, d EditDraft, version s
 			// An imported EPUB 2 index may still have trailing zeros.
 			// Editing a different field must not trigger a series rewrite.
 			if version != "2.0" || !slices.ContainsFunc(b.Draft.Series, func(old SeriesSelection) bool {
-				return old.ID == s.ID && old.Position == s.Position && old.Name == s.Name
+				return old.Position == s.Position && old.Name == s.Name
 			}) {
 				s.Position = pos
 			}

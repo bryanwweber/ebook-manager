@@ -299,8 +299,19 @@ func (p *EditPreview) seriesEdit(edit epub.Edit, series []metadata.Series, versi
 	for i, s := range d.Series {
 		prior, exists := original[s.ID]
 		exact := !exists || prior.position != s.Position
-		raw := prior.source.PositionText
-		if !exact && version == "3.0" && strings.Contains(raw, ".") {
+		// Splitting a shared series to correct its sort changes the ID.
+		// Recover only the volume spelling, never the old XML identity.
+		volume := prior
+		if !exists {
+			for _, old := range before.Series {
+				if old.Name == s.Name && !slices.ContainsFunc(d.Series, func(next SeriesSelection) bool { return next.ID == old.ID }) {
+					volume = original[old.ID]
+					break
+				}
+			}
+		}
+		raw := volume.source.PositionText
+		if volume.position == s.Position && version == "3.0" && strings.Contains(raw, ".") {
 			if number, ok := epub.VolumePosition("2.0", raw); ok && number == s.Position {
 				s.Position = raw
 				p.After.Series[i].Position = raw
