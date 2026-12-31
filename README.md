@@ -36,15 +36,15 @@ In KOReader, open the catalog menu and choose **Search**. Search matches
 part of a title, author name, or series name across the entire library,
 ignoring case.
 
-## Edit EPUB titles and authors on a phone
+## Edit EPUB metadata on a phone
 
 Open `/manage/` on the same host as OPDS. Search by title, author or series,
 then select a book to check the catalog's title, author order, series positions and sort names.
 The values come from SQLite and can reflect spelling choices made during
 import. PDF-only entries are omitted. OPDS contains no management links.
 
-With JavaScript enabled, open **Edit title and authors**. Clear the sort
-title to use the display title. Series are read-only.
+With JavaScript enabled, open **Edit title, authors and series**. Clear the sort
+title to use the display title.
 
 - Use the arrows to reorder credits. **Remove** takes a credit off this book.
 - Tap **Add author** or **Change** and type part of a display or sort name.
@@ -60,13 +60,35 @@ title to use the display title. Series are read-only.
   the last word first. Tap it to apply it, enter a different sort name or
   leave the sort field empty to use the display name.
 
-Tap **Review changes** to compare the draft with the catalog. **Save changes**
-replaces the library EPUB in its original version and updates the catalog.
+### Series and volumes
+
+Tap **Add series** or **Change**. Enter part of the display or sort name
+and check the example book and usage count before selecting a match.
+Choosing a match uses its catalog ID and both spellings. **Correct this
+series** keeps the ID when only this book uses it. For a shared series,
+change a spelling and tap **Use new series** to create a separate identity.
+
+Edit **Volume** directly on the book. Leave it blank for an unnumbered
+book or enter a nonnegative number using a period for decimals. Zero is a
+numbered volume. **Remove** takes the book out of that series.
+
+- EPUB 2 supports one series and stores a numeric volume. A separate series
+  sort name stays in the catalog. Changing that sort name alone leaves
+  the EPUB file untouched.
+- EPUB 3 supports multiple series. Dotted volumes such as `1.1` and `1.10`
+  keep their spelling. OPDS sorts by numeric value, then sort title for
+  ties, with unnumbered books last.
+
+### Review and save
+
+Tap **Review changes** to compare the draft with the catalog. Check the
+proposed volumes and any matching-name warnings. **Save changes** updates
+the catalog and embeds supported changes in the original EPUB version.
 The inbox copy stays untouched. Keep backups for undo.
 
-Drafts live in the open page. If an import makes a corrected author shared after
-review, the editor keeps your draft and asks you to review again. Choose
-an existing match or use a new author for this book.
+Drafts live in the open page. If an import makes a corrected author or series
+shared after review, the editor keeps your draft and asks you to review again. Choose
+an existing match or create a separate identity for this book.
 
 If the connection drops, check the book in a new tab before retrying.
 The editor never resubmits a save automatically. If the service stopped

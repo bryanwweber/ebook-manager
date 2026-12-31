@@ -1,9 +1,9 @@
 # EPUB metadata editor roadmap
 
-**Next step — series and volume editing.** The
-[mobile editor](../README.md#edit-epub-titles-and-authors-on-a-phone)
-saves titles and ordered authors. Library write simplification is implemented
-in v5. External lookup follows series editing.
+**Next step — choose an external metadata provider.** The
+[mobile editor](../README.md#edit-epub-metadata-on-a-phone) saves titles,
+ordered authors, series memberships and volume text. Confirm the provider
+and permitted query data before starting external lookup.
 
 ## Goals and boundaries
 
@@ -54,7 +54,7 @@ choices for manual recovery and the v4 upgrade.
   input limit (512 MiB). One extra byte detects overflow even without
   a Content-Length. Oversized responses leave a clear error, no temporary
   download and no receipt.
-- The [author dialog](../editor/authors.js) compares credit values. On a shared
+- The [author dialog](../editor/groups.js) compares credit values. On a shared
   credit, tap **Change** and **Use new author** without editing either
   spelling. Verify the original ID survives and the preview request omits
   `credits`. Repeat with a changed sort name and verify the preview submits
@@ -92,7 +92,7 @@ The editor no longer polls import status or disables Save during imports.
   cross-origin protection permits requests without either origin header
   (`Origin` or `Sec-Fetch-Site`).
 
-### 4. In-place replacement and schema v5 (implemented)
+### 4. In-place replacement and schema v5 (implemented in [#25](https://github.com/bryanwweber/ebook-manager/pull/25))
 
 [Save](../internal/library/save.go) publishes a verified sibling under the
 download lock and commits SQLite after directory sync. Startup removes
@@ -107,26 +107,15 @@ to 7,033 lines after stage 4, excluding tests and fixtures.
 Defer SQLite WAL and persistent or import-time thumbnails until measurements
 show contention or slow cover rendering on a full library page.
 
-## Next milestone — series and volumes
+## Series and volumes (implemented)
 
-Start with [the edit handler](../edit.go), [author controls](../editor/authors.js)
-and [mobile review](../editor/edit.js). Reuse the existing
-[series selections and validation](../internal/library/edit.go),
-[catalog suggestions](../internal/library/suggestions.go) and
-[series writer](../internal/epub/series.go).
-
-1. Accept series membership, display name, sort name and volume text in the
-   existing draft. Omitted series must preserve all memberships. Require an
-   explicit empty list to clear them. Include the normalized result and
-   warnings in the review, and refresh current values on a conflict.
-2. Offer matches by display or sort name, including usage counts and example
-   books. Reuse a selected ID and both spellings. Allow corrections in place
-   only for a series used solely by this book. For shared groups, offer an
-   existing match or a separate identity. Warn about matching names in the
-   catalog and within the draft.
-3. Show current and proposed memberships on mobile. Keep volume input as
-   text through submission and review. Reuse `VolumePosition` for validation.
-   Show exactly what will be embedded and what stays in the catalog.
+The [edit handler](../edit.go) accepts an optional series list. The
+[shared controls](../editor/groups.js) offer display and sort name matches,
+book counts and examples. The [review](../editor/edit.js) compares current
+and proposed memberships and identifies catalog-only saves.
+[Validation](../internal/library/edit.go) protects shared identities and
+warns about matching spellings. The [series writer](../internal/epub/series.go)
+preserves existing refinements by identity.
 
 ### Acceptance checks
 
@@ -148,7 +137,7 @@ and [mobile review](../editor/edit.js). Reuse the existing
 See [save regression tests](../internal/library/save_test.go) and the
 [publication acceptance checks](decisions/0001-library-writes.md#acceptance-checks-for-the-editor).
 
-## Later milestone — external metadata lookup
+## Next milestone — external metadata lookup
 
 Let the operator look up one book and select individual fields to copy into
 the draft. **Provider selection is open.** Before integrating a provider,
