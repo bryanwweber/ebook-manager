@@ -178,8 +178,14 @@ func (p EditPreview) commit(ctx context.Context, tx *sql.Tx) error {
 
 // CatalogOnly reports whether Save will leave the original file untouched.
 func (p EditPreview) CatalogOnly(version string) bool {
+	return slices.Equal(p.Changed, []string{"series"}) && p.seriesSortOnly(version)
+}
+
+// Leave the original Calibre fields untouched even when another edit
+// (for example a title correction) needs an archive rewrite.
+func (p EditPreview) seriesSortOnly(version string) bool {
 	a, b := p.Before.Draft.Series, p.After.Series
-	return version == "2.0" && slices.Equal(p.Changed, []string{"series"}) && len(a) == 1 && len(b) == 1 &&
+	return version == "2.0" && len(a) == 1 && len(b) == 1 &&
 		a[0].Name == b[0].Name && a[0].Position == b[0].Position
 }
 
@@ -227,7 +233,7 @@ func (p *EditPreview) epubEdit(source metadata.Metadata, version string) (epub.E
 			edit.Authors[i] = epub.Author{Name: a.Name, Sort: a.Sort, Original: name, New: !linked}
 		}
 	}
-	if !slices.Contains(p.Changed, "series") {
+	if !slices.Contains(p.Changed, "series") || p.seriesSortOnly(version) {
 		return edit, nil
 	}
 	return p.seriesEdit(edit, source.Series, version)
@@ -236,7 +242,7 @@ func (p *EditPreview) epubEdit(source metadata.Metadata, version string) (epub.E
 // ReviewSeries resolves legacy numeric positions against the same source as Save.
 // The review digest already binds the catalog draft and source SHA-256.
 func (p EditPreview) ReviewSeries(source *epub.Archive) ([]SeriesSelection, error) {
-	if slices.Contains(p.Changed, "series") {
+	if slices.Contains(p.Changed, "series") && !p.seriesSortOnly(source.Info().Version) {
 		_, err := p.seriesEdit(epub.Edit{}, metadata.EPUBFields(source.Fields()).Series, source.Info().Version)
 		if err != nil {
 			return nil, err

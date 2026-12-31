@@ -3,12 +3,15 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/xml"
+	"fmt"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/bryanwweber/ebook-manager/internal/library"
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
@@ -125,6 +128,24 @@ func TestSeriesEditor(t *testing.T) {
 			}
 			if version == "3.0" && (m.Series[1].Position != nil || m.Series[0].Sort != "Different") {
 				t.Fatal(m.Series)
+			}
+			// Another import shares the reviewed identity before Save.
+			arc.Name, arc.Position = "Renamed", pos
+			set(arc)
+			post("preview", 200)
+			zero := 0.0
+			for i, position := range []*float64{&zero, nil} {
+				other := metadata.Metadata{Title: []string{"Zero", "Unnumbered"}[i], Series: []metadata.Series{{SortableName: metadata.SortableName{Name: "The Arc"}, Position: position}}}
+				if err := db.AddBook(t.Context(), other, library.File{Format: "PDF", Path: other.Title + ".pdf", Size: 1}, fmt.Sprintf("%064x", i+1)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			post("save", 409)
+			var listing feed
+			w = get(h, "/opds/series/"+arc.ID)
+			if err := xml.Unmarshal(w.Body.Bytes(), &listing); err != nil || len(listing.Entries) != 3 ||
+				listing.Entries[0].Title != "Zero" || listing.Entries[1].Title != "Later" || listing.Entries[2].Title != "Unnumbered" {
+				t.Fatal(listing, err)
 			}
 			form.Set("series", "[]")
 			post("preview", 200)
