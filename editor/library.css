@@ -112,16 +112,19 @@ dd { margin: .25rem 0; display: grid; grid-template-columns: 4.5rem 1fr }
 dd span { color: var(--muted) }
 #feedback:not(:empty), #current:not([hidden]) { display: block; padding-top: .9rem }
 
-#draft h2, #person, #warnings:not(:empty) { margin-top: 1.2rem }
-#draft ol { margin-top: .6rem }
+#draft h2, #draft fieldset fieldset, #warnings:not(:empty) { margin-top: 1.2rem }
+#draft ol, #draft ul { margin-top: .6rem }
 #draft strong { font-size: 1.1rem }
-#credits li > div { display: flex; flex-wrap: wrap; gap: .35rem }
-#draft #credits button { width: auto; flex: 1 auto; min-width: 2.8rem; padding: .4rem; margin-top: .6rem }
-#draft :is(#credits button, #matches button, #add-author, #cancel-author, #family) {
+.selections li > div { display: flex; flex-wrap: wrap; gap: .35rem }
+#draft .selections button { width: auto; flex: 1 auto; min-width: 2.8rem; padding: .4rem; margin-top: .6rem }
+#draft :is(.selections button, .matches button, .add, .cancel, #family) {
   background: var(--surface); color: var(--accent); border: 1px solid var(--line)
 }
-#draft #matches button, #draft #family { text-align: start; margin-top: .4rem; white-space: pre-wrap }
-#person legend { font-weight: 700 }
-#identity { margin-top: 1rem }
+#draft .matches button, #draft #family { text-align: start; margin-top: .4rem; white-space: pre-wrap }
+#draft fieldset fieldset legend { font-weight: 700 }
+.identity { margin-top: 1rem }
 #warnings:not(:empty) { background: var(--notice); padding: .7rem; margin-bottom: .8rem }
-#new-credits { margin-bottom: 1.1rem }
+#new-credits, #new-memberships { margin-bottom: 1.1rem }
+#memberships label { display: flex; align-items: center; gap: .8rem }
+#memberships input { width: 100%; padding: .55rem .7rem; font-weight: 400 }
+#draft .matches button { overflow-wrap: anywhere }

@@ -34,7 +34,7 @@
   </div>
   {{with .Book.Draft}}
   <details id="editor" hidden>
-    <summary>Edit title and authors</summary>
+    <summary>Edit title, authors and series</summary>
     <form id="draft" method="post" autocomplete="off" data-revision="{{.Revision}}">
       <fieldset>
         <label>Title<textarea name="title" required dir="auto" rows="2">
@@ -42,20 +42,38 @@
         <label>Sort title<textarea name="sort" dir="auto" rows="2" aria-describedby="hint">
 {{.TitleSort}}</textarea></label>
         <p id="hint" class="sort">Clear the sort title to use the display title.</p>
-        <h2>Authors in credit order</h2>
-        <ol id="credits" data-authors="{{$.AuthorJSON}}"></ol>
-        <button type="button" id="add-author">Add author</button>
-        <fieldset id="person" hidden disabled>
-          <legend>Author details</legend>
-          <label>Display name<textarea id="person-name" rows="1" dir="auto"></textarea></label>
-          <p class="sort" role="status" id="match-status"></p>
-          <div id="matches"></div>
-          <label>Sort name<textarea id="person-sort" rows="1" dir="auto"></textarea></label>
-          <button type="button" id="family" hidden></button>
-          <p class="sort" id="identity"></p>
-          <button type="button" id="apply-author"></button>
-          <button type="button" id="cancel-author">Cancel</button>
-        </fieldset>
+        <section id="author-section">
+          <h2>Authors in credit order</h2>
+          <ol id="credits" class="selections" data-items="{{$.AuthorJSON}}"></ol>
+          <button type="button" class="add" id="add-author">Add author</button>
+          <fieldset id="person" hidden disabled>
+            <legend>Author details</legend>
+            <label>Display name<textarea class="name" id="person-name" rows="1" dir="auto"></textarea></label>
+            <p class="sort" role="status" id="match-status"></p>
+            <div class="matches" id="matches"></div>
+            <label>Sort name<textarea class="sort-name" id="person-sort" rows="1" dir="auto"></textarea></label>
+            <button type="button" id="family" hidden></button>
+            <p class="sort identity" id="identity"></p>
+            <button type="button" class="apply" id="apply-author"></button>
+            <button type="button" class="cancel" id="cancel-author">Cancel</button>
+          </fieldset>
+        </section>
+        <section id="series-section">
+          <h2>Series and volumes</h2>
+          <p class="sort">Leave the volume blank for unnumbered books. Use a period for decimals.</p>
+          <ul class="selections" id="memberships" data-items="{{$.SeriesJSON}}"></ul>
+          <button class="add" id="add-series" type="button">Add series</button>
+          <fieldset hidden disabled>
+            <legend>Series details</legend>
+            <label>Display name<textarea class="name" rows="1" dir="auto"></textarea></label>
+            <p class="sort" role="status"></p>
+            <div class="matches"></div>
+            <label>Sort name<textarea class="sort-name" rows="1" dir="auto"></textarea></label>
+            <p class="sort identity"></p>
+            <button type="button" class="apply"></button>
+            <button type="button" class="cancel">Cancel</button>
+          </fieldset>
+        </section>
         <button id="preview">Review changes</button>
         <section id="review" hidden>
           <h2 tabindex="-1">Review changes</h2>
@@ -73,8 +91,14 @@
             <h2>Proposed authors</h2>
             <ol id="new-credits"></ol>
           </div>
+          <div id="series-review" hidden>
+            <h2>Current series</h2>
+            <ul id="old-memberships"></ul>
+            <h2>Proposed series</h2>
+            <ul id="new-memberships"></ul>
+          </div>
           <p id="warnings"></p>
-          <p>Saving updates the catalog and replaces the EPUB <span id="version"></span> file. There is no undo.</p>
+          <p><span id="save-effect"></span> There is no undo.</p>
           <button id="save" type="button">Save changes</button>
         </section>
       </fieldset>
@@ -89,7 +113,7 @@
   {{else}}<li class="empty">No authors recorded</li>{{end}}
   </ol>
   <h2>Series</h2>
-  <ul>
+  <ul id="series">
   {{range .Series}}
     <li><strong><bdi>{{.Name}}</bdi></strong><p class="sort">Sort name <bdi>{{.Sort}}</bdi></p>
       <p class="sort">Volume <bdi>{{if .Position}}{{.Position}}{{else}}Unnumbered{{end}}</bdi></p></li>
