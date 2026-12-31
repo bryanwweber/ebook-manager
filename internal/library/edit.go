@@ -137,13 +137,14 @@ type FieldError struct {
 
 func (e *FieldError) Error() string { return e.Field + ": " + e.Message }
 
-// EditPreview is read-only. Publication must repeat the same checks in its
-// write transaction before modifying any groups or advancing the revision.
+// EditPreview is read-only. Keep the group state needed to detect changes
+// while waiting for the writer, including groups selected from another book.
 type EditPreview struct {
 	Before   EditableBook
 	After    EditDraft
 	Changed  []string
 	Warnings []string
+	groups   []reviewedGroup
 }
 
 func (db *DB) PreviewEdit(ctx context.Context, id string, d EditDraft, version string) (EditPreview, error) {
@@ -152,10 +153,6 @@ func (db *DB) PreviewEdit(ctx context.Context, id string, d EditDraft, version s
 		return EditPreview{}, err
 	}
 	defer tx.Rollback()
-	return previewEdit(ctx, tx, id, d, version)
-}
-
-func previewEdit(ctx context.Context, tx *sql.Tx, id string, d EditDraft, version string) (EditPreview, error) {
 	b, err := readEditable(ctx, tx, id)
 	if err != nil {
 		return EditPreview{}, err
@@ -178,14 +175,14 @@ func previewEdit(ctx context.Context, tx *sql.Tx, id string, d EditDraft, versio
 	p := EditPreview{Before: b}
 	seen := make(map[int64]bool)
 	for i := range d.Authors {
-		if err := p.checkGroup(ctx, tx, authorQueries, i, &d.Authors[i], b.AuthorUses, seen); err != nil {
+		if err := p.checkGroup(ctx, tx, &authorQueries, i, &d.Authors[i], b.AuthorUses, seen); err != nil {
 			return EditPreview{}, err
 		}
 	}
 	clear(seen)
 	for i := range d.Series {
 		s := &d.Series[i]
-		if err := p.checkGroup(ctx, tx, seriesQueries, i, &s.Selection, b.SeriesUses, seen); err != nil {
+		if err := p.checkGroup(ctx, tx, &seriesQueries, i, &s.Selection, b.SeriesUses, seen); err != nil {
 			return EditPreview{}, err
 		}
 		pos, ok := epub.VolumePosition(version, s.Position)
@@ -236,7 +233,32 @@ func previewEdit(ctx context.Context, tx *sql.Tx, id string, d EditDraft, versio
 	return p, nil
 }
 
-func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, q groupQueries, index int, g *Selection, uses map[int64]int, seen map[int64]bool) error {
+type groupState struct {
+	name metadata.SortableName
+	uses int
+}
+
+type reviewedGroup struct {
+	queries   *groupQueries
+	id        int64
+	state     groupState
+	key       string // Only new or renamed groups can trigger a duplicate warning.
+	duplicate bool
+}
+
+func (q *groupQueries) lookup(ctx context.Context, tx *sql.Tx, id int64) (groupState, error) {
+	var state groupState
+	if id == 0 {
+		return state, nil
+	}
+	err := tx.QueryRowContext(ctx, q.byID, id).Scan(&state.name.Name, &state.name.Sort, &state.uses)
+	if errors.Is(err, sql.ErrNoRows) {
+		return state, ErrEditConflict
+	}
+	return state, err
+}
+
+func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, q *groupQueries, index int, g *Selection, uses map[int64]int, seen map[int64]bool) error {
 	field := fmt.Sprintf("%s[%d]", q.kind, index)
 	if g.ID < 0 || (g.ID == 0 && g.Rename) {
 		return &FieldError{field, "invalid group reference"}
@@ -245,21 +267,17 @@ func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, q groupQueries
 		return &FieldError{field, "group already selected"}
 	}
 	seen[g.ID] = true
-	var stored metadata.SortableName
-	if g.ID != 0 {
-		err := tx.QueryRowContext(ctx, q.byID, g.ID).Scan(&stored.Name, &stored.Sort)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrEditConflict
-		}
-		if err != nil {
-			return err
-		}
-	}
-	if err := checkName(field, &g.Name, &g.Sort, stored); err != nil {
+	state, err := q.lookup(ctx, tx, g.ID)
+	if err != nil {
 		return err
 	}
+	if err := checkName(field, &g.Name, &g.Sort, state.name); err != nil {
+		return err
+	}
+	group := reviewedGroup{queries: q, id: g.ID, state: state}
 	if g.ID != 0 {
-		if stored == g.SortableName {
+		if state.name == g.SortableName {
+			p.groups = append(p.groups, group)
 			g.Rename = false
 			return nil
 		}
@@ -269,11 +287,12 @@ func (p *EditPreview) checkGroup(ctx context.Context, tx *sql.Tx, q groupQueries
 	} else {
 		p.Warnings = append(p.Warnings, fmt.Sprintf("Create a new group for %q.", g.Name))
 	}
-	var exists bool
-	if err := tx.QueryRowContext(ctx, q.duplicate, nameKey(g.Name), g.ID).Scan(&exists); err != nil {
+	group.key = nameKey(g.Name)
+	if err := tx.QueryRowContext(ctx, q.duplicate, group.key, g.ID).Scan(&group.duplicate); err != nil {
 		return err
 	}
-	if exists {
+	p.groups = append(p.groups, group)
+	if group.duplicate {
 		p.Warnings = append(p.Warnings, fmt.Sprintf("A matching name already exists for %q. Check whether to reuse it.", g.Name))
 	}
 	return nil

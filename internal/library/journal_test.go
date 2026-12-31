@@ -46,7 +46,7 @@ func TestJournalSurvivesReopen(t *testing.T) {
 	if err := db.QueryRow("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.queueEPUBEdit(ctx, p, "3.0", op, digest, 81); err != nil {
+	if err := db.queueEPUBEdit(ctx, p, op, digest, 81); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
@@ -95,7 +95,7 @@ func TestJournalSurvivesReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := reopened.queueEPUBEdit(ctx, next, "3.0", uuid.New(), sha256.Sum256([]byte("another")), 99); !errors.Is(err, ErrEditConflict) {
+	if err := reopened.queueEPUBEdit(ctx, next, uuid.New(), sha256.Sum256([]byte("another")), 99); !errors.Is(err, ErrEditConflict) {
 		t.Fatal("overlapped pending edit", err)
 	}
 }
@@ -104,6 +104,8 @@ func TestJournalRollback(t *testing.T) {
 	for name, statement := range map[string]string{
 		"late failure":        `CREATE TRIGGER fail BEFORE UPDATE ON files BEGIN SELECT RAISE(ABORT,'injected'); END`,
 		"newly shared author": `INSERT INTO book_authors SELECT f.book_id,a.id,1 FROM files f,authors a WHERE f.format='PDF' AND a.name='A & B'`,
+		"renamed selection":   `UPDATE authors SET sort_name='Changed' WHERE name='Z. Author'`,
+		"new matching series": `INSERT INTO series(name,sort_name,name_key) VALUES('SECOND','SECOND','second')`,
 		"stale file":          `UPDATE files SET size_bytes=43`,
 		"stale revision":      `UPDATE books SET metadata_revision=1`,
 	} {
@@ -118,7 +120,7 @@ func TestJournalRollback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = db.queueEPUBEdit(ctx, p, "3.0", uuid.New(), sha256.Sum256(nil), 90)
+			err = db.queueEPUBEdit(ctx, p, uuid.New(), sha256.Sum256(nil), 90)
 			if err == nil || (name != "late failure" && !errors.Is(err, ErrEditConflict)) {
 				t.Fatal(err)
 			}
@@ -145,7 +147,7 @@ func TestJournalCompetingSaves(t *testing.T) {
 	for i := range 2 {
 		go func() {
 			<-start
-			results <- db.queueEPUBEdit(t.Context(), p, "3.0", uuid.New(), sha256.Sum256([]byte{byte(i)}), 81)
+			results <- db.queueEPUBEdit(t.Context(), p, uuid.New(), sha256.Sum256([]byte{byte(i)}), 81)
 		}()
 	}
 	close(start)
@@ -171,7 +173,7 @@ func TestJournalClearsMemberships(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.queueEPUBEdit(ctx, p, "2.0", uuid.New(), sha256.Sum256(nil), 61); err != nil {
+	if err := db.queueEPUBEdit(ctx, p, uuid.New(), sha256.Sum256(nil), 61); err != nil {
 		t.Fatal(err)
 	}
 	after, err := db.Editable(ctx, id)
@@ -200,7 +202,7 @@ func TestJournalPreservesVolumeText(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := db.queueEPUBEdit(ctx, p, "3.0", uuid.New(), sha256.Sum256(nil), 81); err != nil {
+			if err := db.queueEPUBEdit(ctx, p, uuid.New(), sha256.Sum256(nil), 81); err != nil {
 				t.Fatal(err)
 			}
 			b, err = db.Editable(ctx, id)

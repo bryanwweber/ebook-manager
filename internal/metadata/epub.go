@@ -105,7 +105,6 @@ func (m *Metadata) readFields(fields []epub.Field) string {
 		case "meta":
 			if f.Property == "belongs-to-collection" && ref["collection-type"] == "series" {
 				m.addSeries(value, sort, ref["group-position"])
-
 			}
 		}
 	}

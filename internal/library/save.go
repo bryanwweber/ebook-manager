@@ -3,13 +3,13 @@ package library
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path"
-	"reflect"
 	"slices"
 	"strings"
 	"uuid"
@@ -21,7 +21,27 @@ import (
 // ErrPublicationPending means the caller must check recovery before retrying.
 var ErrPublicationPending = errors.New("EPUB publication needs recovery")
 
-// SaveEPUB publishes a reviewed preview. Only changed fields are embedded:
+func (p EditPreview) checkRevision(ctx context.Context, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}) error {
+	b := p.Before
+	var current bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM books b JOIN files f ON f.book_id=b.id
+        WHERE b.id=? AND b.metadata_revision=? AND f.id=? AND f.format='EPUB'
+        AND f.relative_path=? AND f.sha256=? AND f.size_bytes=?
+        AND NOT EXISTS(SELECT 1 FROM pending_epub_edits WHERE file_id=f.id))`,
+		b.ID, b.Draft.Revision, b.File.ID, b.File.Path, b.SHA256, b.File.Size).Scan(&current)
+	if err != nil {
+		return err
+	}
+	if !current || len(p.Changed) == 0 {
+		return ErrEditConflict
+	}
+	return nil
+}
+
+// SaveEPUB consumes the archive inspected for this review. The caller keeps
+// its matching download open through the save. Only changed fields are embedded:
 // import may have matched a different canonical spelling in the catalog.
 func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview, source *epub.Archive) (result error) {
 	if err := db.beginWrite(ctx); err != nil {
@@ -29,12 +49,8 @@ func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview, source
 	}
 	defer db.endWrite()
 	b := p.Before
-	current, err := db.Editable(ctx, b.ID)
-	if err != nil {
+	if err := p.checkRevision(ctx, db); err != nil {
 		return err
-	}
-	if len(p.Changed) == 0 || !reflect.DeepEqual(current, b) {
-		return ErrEditConflict
 	}
 	dir, err := root.OpenRoot(path.Dir(b.File.Path))
 	if err != nil {
@@ -90,7 +106,7 @@ func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview, source
 	// Once committed the staging file belongs to recovery, even if the
 	// request is canceled or SQLite returns an ambiguous commit error.
 	finish := context.WithoutCancel(ctx)
-	err = db.queueEPUBEdit(ctx, p, version, op, sum, size)
+	err = db.queueEPUBEdit(ctx, p, op, sum, size)
 	if hex.EncodeToString(sum[:]) == b.SHA256 {
 		// Identical bytes require no rename, even on an uncertain commit.
 		return err
@@ -195,7 +211,7 @@ func (p *EditPreview) epubEdit(source metadata.Metadata, version string) (epub.E
 		original[s.ID] = membership{raw, s.Position}
 	}
 	// Preserve the reviewed snapshot. Resolve only unchanged numeric
-	// fallbacks, then revalidate the resulting draft under the journal lock.
+	// fallbacks from the original package before recording the edit.
 	p.After.Series = slices.Clone(d.Series)
 	edit.Series = make([]epub.Series, len(d.Series))
 	for i, s := range d.Series {

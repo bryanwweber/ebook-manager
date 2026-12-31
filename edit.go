@@ -27,7 +27,8 @@ type currentEdit struct {
 
 func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Require a header that a cross-origin HTML form cannot supply.
+		// CrossOriginProtection permits requests without Origin or Sec-Fetch-Site.
+		// Also require a header that an ordinary HTML form cannot supply.
 		if r.Header.Get("X-Editor") != "1" {
 			http.Error(w, "Use the library editor.", http.StatusForbidden)
 			return

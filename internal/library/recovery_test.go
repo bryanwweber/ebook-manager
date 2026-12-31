@@ -94,7 +94,7 @@ func pendingBook(t *testing.T, targetPath string) (*DB, *os.Root, string, []byte
 	checkRecovery(t, f.Close())
 	data, err := root.ReadFile(stage)
 	checkRecovery(t, err)
-	checkRecovery(t, db.queueEPUBEdit(ctx, p, "3.0", op, sha256.Sum256(data), int64(len(data))))
+	checkRecovery(t, db.queueEPUBEdit(ctx, p, op, sha256.Sum256(data), int64(len(data))))
 	checkRecovery(t, db.Close())
 	reopened, err := Open(dbPath, dir)
 	checkRecovery(t, err)
