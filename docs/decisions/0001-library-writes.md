@@ -1,9 +1,8 @@
 # 0001. Serialize library writes and keep drafts editable
 
 **Status** — The [simplification plan](../roadmap.md#next-milestone--simplify-library-writes)
-is underway. Stage 1 caps distributor downloads at the direct EPUB input
-limit and preserves unchanged author identities. The v4 writer still uses
-the journal and blocks saves during imports.
+is underway. Saves can proceed during fulfillment. The v4 catalog still
+uses the publication journal.
 
 ## Context
 
@@ -34,10 +33,28 @@ and require a fresh review. Never automatically retry a disconnected save.
 
 ## Current v4 implementation
 
-The writer covers the entire import, including fulfillment. Interactive
-saves use `TrySaveEPUB` and return HTTP 423 on contention. The editor polls
-import status and disables Save during imports. The server compares the
-normalized preview digest on save and revalidates the snapshot at commit.
+### Writer scope
+
+Keep one process and one sequential inbox watcher. Check the ticket receipt
+and activation, fulfill the request and finish decryption in a private work
+directory outside the catalog writer. ADEPT cache queries use SQLite
+independently. An existing receipt skips fulfillment. Read and register its
+book under the writer so an edit cannot replace it mid-registration.
+
+Direct EPUB imports also copy, hash and validate private files outside the
+writer. Serialize only local import publication with saves. Recheck
+receipt and digest uniqueness. After successful fulfillment, let receipt
+publication finish during graceful shutdown. If registration fails or is
+canceled, retry from that receipt on restart.
+A save can wait briefly for local publication without import polling.
+Drafting and review never take the lock. Revisit this design before adding
+another process, watcher or external writer.
+
+### Reviewed saves
+
+A single cancellable `SaveEPUB` waits for the writer. The server compares
+the normalized preview digest on save and revalidates the snapshot at
+commit. The editor keeps drafts available without polling import status.
 
 A save reserves a temporary sibling before creation. The catalog transaction
 records a pending replacement before rename. Existing downloads finish on
@@ -47,21 +64,6 @@ It leaves untracked files alone and stops on unexpected state. See the
 [operator recovery instructions](../../README.md#interrupted-epub-replacements).
 
 ## Planned changes
-
-### Writer scope
-
-Keep one process and one sequential inbox watcher. Check the ticket receipt
-and activation, fulfill the request and finish decryption in a private work
-directory outside the catalog writer. ADEPT cache queries use SQLite
-independently. An existing receipt skips fulfillment. Read and register its
-book under the writer so an edit cannot replace it mid-registration.
-
-Serialize only local import publication with saves. Recheck receipt and
-digest uniqueness, publish the finished directory and receipt together,
-and commit registration. Preserve retry after a failed registration.
-A save can wait briefly for local publication without import polling.
-Drafting and review never take the lock. Revisit this design before adding
-another process, watcher or external writer.
 
 ### In-place replacement
 

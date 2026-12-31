@@ -95,7 +95,6 @@ func TestTitleEditor(t *testing.T) {
 			headers.Set("Sec-Fetch-Site", "cross-site")
 			post("save", 403)
 			headers.Del("Sec-Fetch-Site")
-			post("save", 423)
 			imp.Close()
 			form.Set("sort", "different")
 			post("save", 409)

@@ -10,9 +10,9 @@ and the [license notices and matching source](#license).
 
 The service is designed for one operator managing hundreds to a few
 thousand books, with occasional metadata edits. Run one process per library.
-It handles one import or save at a time, including the time spent waiting
-for a distributor to fulfill an ACSM ticket. The editor leaves your draft open
-during an import. The inbox waits for an active save.
+The inbox processes one file at a time. You can save while a distributor
+fulfills a ticket or the service prepares a book. Saves and local import
+publication take turns, so a save may wait briefly for registration.
 
 Readers can browse and download during imports and edits. An open download
 finishes with its original bytes. A book being replaced is briefly unavailable
@@ -64,8 +64,9 @@ Tap **Review changes** to compare the draft with the catalog. **Save changes**
 replaces the library EPUB in its original version and updates the catalog.
 The inbox copy stays untouched. Keep backups for undo.
 
-An import disables Save. You can keep editing and reviewing while it runs.
-Tap Save yourself when the import finishes. Drafts live in the open page.
+Drafts live in the open page. If an import makes a corrected author shared after
+review, the editor keeps your draft and asks you to review again. Choose
+an existing match or use a new author for this book.
 If a save is interrupted, check the book in a new tab before retrying.
 If the book changed, the page shows the current metadata and keeps your draft
 for a fresh review. If EPUB replacement stays pending, restart the service
@@ -82,11 +83,6 @@ An unsupported or ambiguous EPUB can fail the final rewrite checks.
 - The library and book pages show thumbnails from the covers saved during
   import. Missing or unreadable covers use a book icon. Thumbnails are
   generated on demand and cached privately in the browser for up to an hour.
-
-During imports, browsing remains available. With JavaScript enabled the
-page checks import status on return and every 15 seconds while visible.
-Use **Refresh** in the import notice to check sooner. Without JavaScript,
-reload the page for current status.
 
 ## Run with Docker
 
@@ -197,8 +193,7 @@ creates a separate group and logs its ID for review.
 ### Planned upgrade to v5
 
 **The current release still uses v4.** The [roadmap](docs/roadmap.md)
-plans to allow saves during ACSM downloads and remove import-status polling.
-Local publication will still take turns with saves.
+describes the remaining work before the upgrade.
 
 For the planned v5 release, first run the v4 release to finish any recovery
 and upgrade older catalogs. Stop it after recovery with no edits in progress.

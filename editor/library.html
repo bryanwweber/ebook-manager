@@ -6,7 +6,6 @@
   <title>{{if .Book}}{{.Book.Draft.Title}}{{else}}EPUB library{{end}} · Ebook Manager</title>
   <script src="/manage/theme.js"></script>
   <link rel="stylesheet" href="/manage/library.css">
-  <script defer src="/manage/status.js"></script>
   {{if and .Book (not .Book.PublicationPending)}}<script type="module" src="/manage/edit.js"></script>{{end}}
 </head>
 <body>
@@ -23,10 +22,6 @@
   </select>
 </header>
 <main>
-  <div id="activity" {{if not .Importing}}hidden{{end}}>
-    <span role="status" id="message">{{if .Importing}}Import in progress. You can still browse.{{end}}</span>
-    <button id="refresh" type="button" hidden>Refresh</button>
-  </div>
   {{if .Book}}
   <a class="back" href="/manage/?q={{.Query}}&amp;page={{.Page}}&amp;letter={{.Letter}}">← Back to library</a>
   <div class="heading">
@@ -83,7 +78,7 @@
           </div>
           <p id="warnings"></p>
           <p>Saving updates the catalog and replaces the EPUB <span id="version"></span> file. There is no undo.</p>
-          <button id="save" type="button" {{if $.Importing}}disabled{{end}}>Save changes</button>
+          <button id="save" type="button">Save changes</button>
         </section>
       </fieldset>
       <p role="status" id="feedback"></p>

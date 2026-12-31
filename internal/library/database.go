@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"sync/atomic"
 	"uuid"
 
 	"modernc.org/sqlite"
@@ -28,8 +27,7 @@ type DB struct {
 	CatalogID string
 	*sql.DB
 	covers      string
-	importing   atomic.Bool
-	writer      chan struct{} // one import, save or startup recovery at a time
+	writer      chan struct{} // serialize local publication, saves and recovery
 	publication sync.RWMutex  // only protects download lookup through file open
 }
 
@@ -63,8 +61,7 @@ func Open(database, covers string) (*DB, error) {
 	return library, nil
 }
 
-// An import can include a network request, so allow a waiting save to
-// be canceled without waiting for the current writer to finish.
+// A canceled request must not run after the active writer finishes.
 func (db *DB) beginWrite(ctx context.Context) error {
 	select {
 	case db.writer <- struct{}{}:
