@@ -98,8 +98,10 @@ export function authorDraft(clearReview) {
     }
     apply.textContent = correct ? "Correct this author" : "Use new author";
     apply.onclick = () => {
-      if (author && name.value === author.Name && sort.value === author.Sort) {
-        finish(index);
+      // A conflict can leave a draft correction on a now-shared identity.
+      const selected = linked ?? author;
+      if (selected && name.value === selected.Name && sort.value === selected.Sort) {
+        choose(selected);
         return;
       }
       choose({ID: correct ? linked.ID : "0", Rename: correct, Name: name.value, Sort: sort.value});

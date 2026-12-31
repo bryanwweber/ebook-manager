@@ -65,6 +65,9 @@ unchanged apart from the download limit. Internal APIs may change freely.
   spelling. Verify the original ID survives and the preview request omits
   `credits`. Repeat with a changed sort name and verify the preview submits
   a new author with ID `"0"`.
+- If an import makes a reviewed correction shared, verify Save returns 409.
+  Reopen **Change** and choose **Use new author**. The preserved correction
+  should save as a separate identity without retyping either spelling.
 
 ### 2. Let saves proceed during fulfillment
 
