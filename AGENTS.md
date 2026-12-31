@@ -21,9 +21,14 @@ No additional mention is needed.
 
 Skip agent review for documentation-only pull requests.
 
-**Main agent.** For each implementation stage, give a fresh high-reasoning
-reviewer the guidance below and ask it to post findings directly on the
-pull request using the configured GitHub App.
+**Main agent.** For each implementation stage, push the branch and open
+the pull request before starting agent review. If authorization to push
+or open the PR is missing, ask for it and wait to start the reviewer.
+Do not run a local agent review while waiting.
+
+Once the PR is open, give a fresh high-reasoning reviewer the PR URL and
+the guidance below. Ask it to post findings directly on that PR using
+the configured GitHub App.
 
 Reviewer suggestions are optional. Weigh the likely benefit of each change
 against the complexity and maintenance cost it adds. Decline changes that
