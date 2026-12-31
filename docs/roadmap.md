@@ -1,14 +1,14 @@
 # EPUB metadata editor roadmap
 
-**Next step — add series and volume editing to the mobile draft.** The EPUB
-writer and catalog support already exist. The management interface through
-[PR #19](https://github.com/bryanwweber/ebook-manager/pull/19) displays series
-and saves title and author changes. External lookup follows series editing.
+**Next step — simplify imports and in-place EPUB saves before adding fields.**
+The [mobile editor](../README.md#edit-epub-titles-and-authors-on-a-phone)
+saves titles and ordered authors. Series and volume editing comes after
+simplification, followed by external lookup.
 
 ## Goals and boundaries
 
-- Prefer correctness over field coverage. If an edit cannot preserve the book
-  safely, explain the problem and leave the original intact.
+- Prefer correctness over field coverage. Reject unsafe edits before
+  replacing the original. Document failures that require a backup restore.
 - Keep author and series groups consistent across the library. Offer existing
   identities with their exact display and sort spellings. Let the operator
   decide whether a similar name represents the same person or series.
@@ -18,8 +18,7 @@ and saves title and author changes. External lookup follows series editing.
 
 Read the [operator instructions](../README.md) and the
 [architecture decision on library writes](decisions/0001-library-writes.md)
-before changing the save path. The following decisions apply to both remaining
-milestones.
+before changing the save path. These constraints apply throughout.
 
 - Serve management, OPDS and downloads behind the same authenticated reverse
   proxy. Management is always available. The service has no built-in login.
@@ -27,13 +26,10 @@ milestones.
   identify catalog-only values in the preview. Keep package handling together
   in [internal/epub](../internal/epub) so it can be extracted later without
   maintaining a separate module today.
-- Keep a single permanent library copy. Use the existing verified temporary
-  replacement, journal and startup recovery. Leave the inbox untouched.
-  The operator relies on backups for undo.
-- Allow drafts, suggestions and reviews during imports. Disable Save during an
-  import, retain the draft on contention and require an explicit retry.
-  Revalidate the reviewed snapshot before publication. Check the revision
-  and pending publication together after an uncertain outcome.
+- Keep one permanent library copy. Write edits into the EPUB in place,
+  leave the inbox untouched and rely on operator backups for undo.
+- Preserve explicit review, draft contents and stale-edit protection.
+  Never apply a draft automatically when an import finishes.
 
 ## Completed milestones
 
@@ -46,7 +42,83 @@ milestones.
 | [#18](https://github.com/bryanwweber/ebook-manager/pull/18) | Title and sort-title drafts, comparison, explicit save and conflict handling |
 | [#19](https://github.com/bryanwweber/ebook-manager/pull/19) | Ordered author credits, existing-author suggestions, shared-name protection and optional family-name-first sort suggestions |
 
-## Next milestone — series and volumes
+## Next milestone — simplify library writes
+
+These are planned changes. The [write decision](decisions/0001-library-writes.md)
+describes the transition from the deployed v4 catalog. Keep the single
+inbox watcher, PDF support, OPDS feeds, proxy policy and ADEPT processing
+unchanged apart from the download limit. Internal APIs may change freely.
+
+### 1. Fix two independent bugs
+
+- Bound the stream in [download](../internal/adept/book.go) to the direct
+  EPUB input limit (512 MiB). Read at most one extra byte to detect overflow
+  even without a Content-Length. Test the boundary and verify an oversized
+  response leaves a clear error, no temporary download and no receipt.
+- In [the author dialog](../editor/authors.js), compare credit values
+  instead of object references. On a shared credit, tap **Change** and
+  **Use new author** without editing either spelling. Verify the original
+  ID survives and no duplicate is submitted. Test a real change too.
+
+### 2. Let saves proceed during fulfillment
+
+Move network work outside the writer in [the inbox](../inbox.go) following
+the [locking plan](decisions/0001-library-writes.md#writer-scope).
+Hold a test distributor response open and complete a save before releasing
+it. Retry a receipt after failed registration and submit duplicate files.
+Verify one fulfillment per receipt and no duplicate catalog files.
+
+Use one cancellable `SaveEPUB`. Remove `TrySaveEPUB`, `ErrWriterBusy`,
+the importing flag and accessor, HTTP 423 and `/manage/importing`.
+Delete `editor/status.js`, its focus and page-show listeners, the activity
+banner and import-based Save disabling. Verify there are no status requests
+and a newly shared author still forces review.
+
+### 3. Reduce work per save
+
+- Inspect package metadata once, reusing it for credit and series matching.
+  Aim for one source pass, allowing a second for ZIP copying. Check the
+  source digest once at entry and hash the replacement once. Skip cover
+  decoding and output metadata extraction. Remove `internal/metadata/stage.go`
+  and its tests after moving preservation cases to focused EPUB tests.
+- Keep meaningful ZIP readability and payload checks in
+  [Rewrite](../internal/epub/rewrite.go). Give an empty `Edit{}` a clear
+  error. Test that unrelated entries survive and ambiguous edits fail.
+- Replace the second transactional preview and whole-object
+  `reflect.DeepEqual` with revision and group checks. Keep the review
+  digest initially. Test HTTP 409 with current data and an intact draft
+  for stale tabs. Document why `X-Editor` is needed alongside cross-origin
+  protection or remove it with request validation tests.
+
+### 4. Replace the journal and ship schema v5 together
+
+Implement the [replacement sequence](decisions/0001-library-writes.md#in-place-replacement)
+and [upgrade plan](../README.md#planned-upgrade-to-v5). Fold the needed
+author and series updates from `journal.go` into `save.go`. Retire
+`stages.go`, `recovery.go`, their journal-specific tests, and pending
+publication errors, flags and UI. Test failures on both sides of rename,
+orphan cleanup, uninterrupted downloads and catalog-only edits.
+
+Initialize new catalogs directly from `internal/library/schema.sql`.
+Fold in `v2.sql` and the inline v3/v4 changes. Preserve catalog identity,
+revisions, author and series name keys, ordered credits, exact position
+text, languages, identifiers, both file digests and their indexes, and
+both ADEPT cache tables. Replace `migration_test.go` and the old upgrade
+chain with tests comparing fresh and upgraded schemas, preserving populated
+v4 data and refusing unfinished v4 work. Keep SQL fixed and bind values.
+
+### Completion checks
+
+Run the [development checks](../README.md#development) including the race
+suite and static build. Compare production Go, SQL and editor line counts
+against the starting point and confirm a substantial net reduction. Keep
+OPDS, inbox, ADEPT and editor regression coverage. Update the README and
+write decision as each stage ships. Leave build outputs outside the checkout.
+
+Defer SQLite WAL and persistent or import-time thumbnails until measurements
+show contention or slow cover rendering on a full library page.
+
+## Following milestone — series and volumes
 
 Start with [the edit handler](../edit.go), [author controls](../editor/authors.js)
 and [mobile review](../editor/edit.js). Reuse the existing
@@ -80,14 +152,14 @@ and [mobile review](../editor/edit.js). Reuse the existing
   spellings, including on unrelated edits and when an older catalog has
   only a numeric fallback. Reopen the saved EPUB and compare with the
   catalog and OPDS ordering.
-- On a phone, combine a series correction with an author reorder. Start an
-  import before Save, then make the series shared. Keep the draft, reject
+- On a phone, combine a series correction with an author reorder. Have an
+  import make the series shared between review and Save. Keep the draft, reject
   the stale review and verify the other book is unchanged.
 
 See [save regression tests](../internal/library/save_test.go) and the
-[import and recovery acceptance checks](decisions/0001-library-writes.md#acceptance-checks-for-the-editor).
+[publication acceptance checks](decisions/0001-library-writes.md#acceptance-checks-for-the-editor).
 
-## Following milestone — external metadata lookup
+## Later milestone — external metadata lookup
 
 Let the operator look up one book and select individual fields to copy into
 the draft. **Provider selection is open.** Before integrating a provider,
