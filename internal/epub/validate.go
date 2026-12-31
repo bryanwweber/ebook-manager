@@ -27,7 +27,7 @@ func Validate(ctx context.Context, r io.ReaderAt, size int64) error {
 	if err != nil {
 		return errInvalidEPUB
 	}
-	if err := checkStructure(z); err != nil {
+	if _, err := checkStructure(z); err != nil {
 		return err
 	}
 	return checkPayloads(ctx, z)
@@ -65,36 +65,36 @@ func validPayload(f *zip.File) bool {
 
 // checkStructure checks the archive and reading order without inflating all
 // chapters and resources. Publication still requires the full CRC pass above.
-func checkStructure(z *zip.Reader) error {
+func checkStructure(z *zip.Reader) ([]Field, error) {
 	if len(z.File) > 65536 {
-		return errors.New("too many EPUB entries")
+		return nil, errors.New("too many EPUB entries")
 	}
 	files := make(map[string]*zip.File, len(z.File))
 	remaining := uint64(1 << 30)
 	for _, f := range z.File {
 		if f.Flags&1 != 0 || f.Name == "META-INF/license.lcpl" || f.Name == "META-INF/rights.xml" {
-			return errProtectedEPUB
+			return nil, errProtectedEPUB
 		}
 		if !fs.ValidPath(strings.TrimSuffix(f.Name, "/")) || files[f.Name] != nil {
-			return errInvalidEPUB
+			return nil, errInvalidEPUB
 		}
 		files[f.Name] = f
 		if f.UncompressedSize64 > remaining {
-			return errors.New("expanded EPUB exceeds size limit")
+			return nil, errors.New("expanded EPUB exceeds size limit")
 		}
 		remaining -= f.UncompressedSize64
 	}
 	mime := files["mimetype"]
 	if mime == nil || mime.UncompressedSize64 != uint64(len("application/epub+zip")) {
-		return errInvalidEPUB
+		return nil, errInvalidEPUB
 	}
 	data, err := fs.ReadFile(z, "mimetype")
 	if err != nil || string(data) != "application/epub+zip" {
-		return errInvalidEPUB
+		return nil, errInvalidEPUB
 	}
 	pkg, err := ReadPackage(z)
 	if err != nil || len(pkg.Spine) == 0 {
-		return errInvalidEPUB
+		return nil, errInvalidEPUB
 	}
 	items := make(map[string]bool)
 	fonts := make(map[string]bool)
@@ -113,13 +113,13 @@ func checkStructure(z *zip.Reader) error {
 	}
 	for _, ref := range pkg.Spine {
 		if ref.IDRef == "" || !items[ref.IDRef] {
-			return errInvalidEPUB
+			return nil, errInvalidEPUB
 		}
 	}
 	if files["META-INF/encryption.xml"] != nil && !onlyObfuscatedFonts(z, fonts) {
-		return errProtectedEPUB
+		return nil, errProtectedEPUB
 	}
-	return nil
+	return pkg.Metadata.Fields, nil
 }
 
 func onlyObfuscatedFonts(z *zip.Reader, fonts map[string]bool) bool {

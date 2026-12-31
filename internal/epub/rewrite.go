@@ -23,6 +23,24 @@ type Edit struct {
 	Series           []Series
 }
 
+// Archive keeps the validated package and the original XML for a single edit.
+// Keep the source open and unchanged until Rewrite returns.
+type Archive struct {
+	z *zip.Reader
+	p *packageDocument
+}
+
+func Open(src io.ReaderAt, size int64) (*Archive, error) {
+	z, p, err := openPackage(src, size)
+	if err != nil {
+		return nil, err
+	}
+	return &Archive{z, p}, nil
+}
+
+func (a *Archive) Info() Info      { return a.p.Info }
+func (a *Archive) Fields() []Field { return a.p.values }
+
 // Rewrite writes a replacement EPUB into an empty, read/write staging file
 // and returns the verified package identity.
 // The caller owns both files, discards dst on any error, and is responsible
@@ -30,6 +48,23 @@ type Edit struct {
 func Rewrite(ctx context.Context, src io.ReaderAt, size int64, dst *os.File, edit Edit) (Info, error) {
 	if err := ctx.Err(); err != nil {
 		return Info{}, err
+	}
+	a, err := Open(src, size)
+	if err != nil {
+		return Info{}, err
+	}
+	return a.Rewrite(ctx, dst, edit)
+}
+
+// Rewrite consumes the inspected package, including on failure.
+func (a *Archive) Rewrite(ctx context.Context, dst *os.File, edit Edit) (Info, error) {
+	p := a.p
+	a.p = nil
+	if p == nil {
+		return Info{}, errors.New("EPUB edit already attempted")
+	}
+	if edit.Title == "" && edit.TitleSort == "" && edit.Authors == nil && edit.Series == nil {
+		return Info{}, errors.New("empty EPUB edit")
 	}
 	info, err := dst.Stat()
 	if err != nil {
@@ -41,11 +76,10 @@ func Rewrite(ctx context.Context, src io.ReaderAt, size int64, dst *os.File, edi
 	if !ValidText(edit.Title) || !ValidText(edit.TitleSort) {
 		return Info{}, errors.New("invalid EPUB title text")
 	}
-	z, p, err := openPackage(src, size)
-	if err != nil {
-		return Info{}, err
-	}
-	if edit.Title != "" || edit.TitleSort != "" || (edit.Authors == nil && edit.Series == nil) {
+	if edit.Title != "" || edit.TitleSort != "" {
+		if edit.Title != strings.TrimSpace(edit.Title) {
+			return Info{}, errors.New("untrimmed EPUB title")
+		}
 		if err := p.setTitle(edit.Title, edit.TitleSort); err != nil {
 			return Info{}, err
 		}
@@ -68,7 +102,7 @@ func Rewrite(ctx context.Context, src io.ReaderAt, size int64, dst *os.File, edi
 	}
 
 	out := &limitedWriter{ctx, io.NewOffsetWriter(dst, 0), MaxSize}
-	if err := p.writeArchive(ctx, z, out, now); err != nil {
+	if err := p.writeArchive(ctx, a.z, out, now); err != nil {
 		return Info{}, err
 	}
 	// zip.Writer.Copy bypasses CRC checks. Reopen the completed archive

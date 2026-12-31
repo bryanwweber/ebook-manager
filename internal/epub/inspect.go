@@ -47,13 +47,15 @@ func openPackage(r io.ReaderAt, size int64) (*zip.Reader, *packageDocument, erro
 // intentionally flattens refinements and drops unfamiliar XML.
 type packageDocument struct {
 	Info
+	values   []Field
 	doc      *etree.Document
 	metadata *etree.Element
 	ids      map[string]*etree.Element
 }
 
 func inspectPackage(z *zip.Reader) (*packageDocument, error) {
-	if err := checkStructure(z); err != nil {
+	values, err := checkStructure(z)
+	if err != nil {
 		return nil, err
 	}
 	for _, f := range z.File {
@@ -128,6 +130,7 @@ func inspectPackage(z *zip.Reader) (*packageDocument, error) {
 	}
 	return &packageDocument{
 		Info:     Info{PackagePath: path, Version: version, Identifier: identifier.String()},
+		values:   values,
 		doc:      doc,
 		metadata: fields,
 		ids:      ids,

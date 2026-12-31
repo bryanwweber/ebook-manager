@@ -78,7 +78,10 @@ func TestRewriteRejectsUnsafeBooks(t *testing.T) {
 			}
 		})
 	}
-	for _, edit := range []Edit{{}, {Title: "Bad\x00"}, {Title: "New", TitleSort: "\xff"}, {Title: strings.Repeat("&", maxXML/4)}} {
+	if _, err := Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), stagingFile(t), Edit{}); err == nil || !strings.Contains(err.Error(), "empty EPUB edit") {
+		t.Fatal(err)
+	}
+	for _, edit := range []Edit{{Title: " Untrimmed"}, {Title: "Bad\x00"}, {Title: "New", TitleSort: "\xff"}, {Title: strings.Repeat("&", maxXML/4)}} {
 		if _, err := Rewrite(t.Context(), bytes.NewReader(src), int64(len(src)), stagingFile(t), edit); err == nil {
 			t.Fatal("accepted invalid or oversized metadata")
 		}
