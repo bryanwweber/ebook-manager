@@ -11,15 +11,17 @@ import (
 	"os"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/bryanwweber/ebook-manager/internal/epub"
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
-// ErrPublicationPending means the caller must check recovery before retrying.
-var ErrPublicationPending = errors.New("EPUB publication needs recovery")
+// ErrAfterRename means the operator must verify the EPUB and catalog together.
+var ErrAfterRename = errors.New("EPUB replaced but catalog consistency is uncertain")
 
 func (p EditPreview) checkRevision(ctx context.Context, db interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
@@ -28,8 +30,7 @@ func (p EditPreview) checkRevision(ctx context.Context, db interface {
 	var current bool
 	err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM books b JOIN files f ON f.book_id=b.id
         WHERE b.id=? AND b.metadata_revision=? AND f.id=? AND f.format='EPUB'
-        AND f.relative_path=? AND f.sha256=? AND f.size_bytes=?
-        AND NOT EXISTS(SELECT 1 FROM pending_epub_edits WHERE file_id=f.id))`,
+        AND f.relative_path=? AND f.sha256=? AND f.size_bytes=?)`,
 		b.ID, b.Draft.Revision, b.File.ID, b.File.Path, b.SHA256, b.File.Size).Scan(&current)
 	if err != nil {
 		return err
@@ -73,67 +74,106 @@ func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview, source
 	if err != nil {
 		return err
 	}
-	op := uuid.New()
-	// An EPUB 2 series sort only exists in the catalog. Leave the file
-	// untouched, including its ZIP timestamps, for a sort-only change.
-	catalogOnly := version == "2.0" && p.catalogSeriesOnly()
+	var temp string
+	var size int64
 	var sum [sha256.Size]byte
-	size := b.File.Size
-	discard := false
-	if catalogOnly {
-		if _, err := hex.Decode(sum[:], []byte(actual.digest)); err != nil {
-			return err
-		}
-	} else {
-		dst, err := db.createStage(ctx, dir, op, b.File)
+	// EPUB 2 stores a separate series sort name only in the catalog.
+	if version != "2.0" || !p.catalogSeriesOnly() {
+		temp = ".epub-edit-" + uuid.New().String() + ".tmp"
+		dst, err := dir.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 		if err != nil {
 			return err
 		}
-		discard = true
 		defer func() {
-			if discard {
-				result = errors.Join(result, db.discardStage(context.WithoutCancel(ctx), dir, op))
+			if temp != "" {
+				result = errors.Join(result, dir.Remove(temp))
 			}
 		}()
 		sum, size, err = stageReplacement(ctx, source, dst, edit)
 		if err != nil {
 			return err
 		}
+	}
+	// Do not let a disconnect roll back the catalog after rename.
+	finish := context.WithoutCancel(ctx)
+	tx, err := db.BeginTx(finish, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := p.revalidate(ctx, tx); err != nil {
+		return err
+	}
+	db.publication.Lock()
+	defer db.publication.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if temp != "" {
+		if err := dir.Rename(temp, path.Base(b.File.Path)); err != nil {
+			return err
+		}
+		temp = ""
+		defer func() {
+			if result != nil {
+				result = fmt.Errorf("%w: %w", ErrAfterRename, result)
+			}
+		}()
 		if err := syncDirectory(dir); err != nil {
 			return err
 		}
-	}
-	// Once committed the staging file belongs to recovery, even if the
-	// request is canceled or SQLite returns an ambiguous commit error.
-	finish := context.WithoutCancel(ctx)
-	err = db.queueEPUBEdit(ctx, p, op, sum, size)
-	if hex.EncodeToString(sum[:]) == b.SHA256 {
-		// Identical bytes require no rename, even on an uncertain commit.
-		return err
-	}
-	discard = false
-	if err != nil {
-		var pending bool
-		if lookup := db.QueryRowContext(finish, "SELECT EXISTS(SELECT 1 FROM pending_epub_edits WHERE operation_id=?)", op.String()).Scan(&pending); lookup != nil {
-			return errors.Join(ErrPublicationPending, err, lookup)
-		}
-		if !pending {
-			discard = true
+		if _, err := tx.ExecContext(finish, "UPDATE files SET sha256=?,size_bytes=? WHERE id=?", hex.EncodeToString(sum[:]), size, b.File.ID); err != nil {
 			return err
 		}
 	}
-	// The writer has protected both verified files since staging. Only
-	// startup recovery needs to rediscover and hash them from the journal.
-	if err = dir.Rename(stageName(op), path.Base(b.File.Path)); err == nil {
-		err = syncDirectory(dir)
+	return p.commit(finish, tx)
+}
+
+func (p EditPreview) revalidate(ctx context.Context, tx *sql.Tx) error {
+	if err := p.checkRevision(ctx, tx); err != nil {
+		return err
 	}
-	if err == nil {
-		err = db.clearPending(finish, op.String())
+	for _, g := range p.groups {
+		state, err := g.queries.lookup(ctx, tx, g.id)
+		if err != nil {
+			return err
+		}
+		if state != g.state {
+			return ErrEditConflict
+		}
+		if g.key != "" {
+			var duplicate bool
+			if err := tx.QueryRowContext(ctx, g.queries.duplicate, g.key, g.id).Scan(&duplicate); err != nil {
+				return err
+			}
+			if duplicate != g.duplicate {
+				return ErrEditConflict
+			}
+		}
 	}
-	if err != nil {
-		return fmt.Errorf("%w: %w", ErrPublicationPending, err)
-	}
+
 	return nil
+}
+
+func (p EditPreview) commit(ctx context.Context, tx *sql.Tx) error {
+	b := p.Before
+	now := time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
+	d := p.After
+	if slices.Contains(p.Changed, "authors") {
+		if err := replaceAuthors(ctx, tx, b.ID, d.Authors); err != nil {
+			return err
+		}
+	}
+	if slices.Contains(p.Changed, "series") {
+		if err := replaceSeries(ctx, tx, b.ID, d.Series); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE books SET title=?,title_sort=?,last_modified=?,
+		metadata_revision=metadata_revision+1 WHERE id=?`, d.Title, d.TitleSort, now, b.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (p EditPreview) catalogSeriesOnly() bool {
@@ -227,4 +267,105 @@ func (p *EditPreview) epubEdit(source metadata.Metadata, version string) (epub.E
 		edit.Series[i] = epub.Series{Name: s.Name, Sort: s.Sort, Original: prior.source.Name, Position: s.Position, ExactPosition: exact}
 	}
 	return edit, nil
+}
+
+// Save the exact identity chosen during preview. An explicit new group must
+// remain distinct even if an existing group has the same normalized name.
+func (q groupQueries) saveSelection(ctx context.Context, tx *sql.Tx, g Selection) (int64, error) {
+	if g.ID == 0 {
+		res, err := tx.ExecContext(ctx, q.insert, g.Name, g.Sort, nameKey(g.Name))
+		if err != nil {
+			return 0, err
+		}
+		return res.LastInsertId()
+	}
+	if g.Rename {
+		if _, err := tx.ExecContext(ctx, q.rename, g.Name, g.Sort, nameKey(g.Name), g.ID); err != nil {
+			return 0, err
+		}
+	}
+	return g.ID, nil
+}
+
+func replaceAuthors(ctx context.Context, tx *sql.Tx, book string, authors []Selection) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM book_authors WHERE book_id=?", book); err != nil {
+		return err
+	}
+	for i, a := range authors {
+		id, err := authorQueries.saveSelection(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO book_authors(book_id,author_id,position) VALUES(?,?,?)", book, id, i); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func replaceSeries(ctx context.Context, tx *sql.Tx, book string, series []SeriesSelection) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM book_series WHERE book_id=?", book); err != nil {
+		return err
+	}
+	for _, s := range series {
+		id, err := seriesQueries.saveSelection(ctx, tx, s.Selection)
+		if err != nil {
+			return err
+		}
+		var pos sql.NullFloat64
+		if s.Position != "" {
+			pos.Float64, err = strconv.ParseFloat(s.Position, 64)
+			if err != nil {
+				return err
+			}
+			pos.Valid = true
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO book_series(book_id,series_id,position,position_text)
+			VALUES(?,?,?,NULLIF(?,''))`, book, id, pos, s.Position); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type fileVersion struct {
+	digest string
+	size   int64
+}
+
+func syncDirectory(dir *os.Root) error {
+	parent, err := dir.Open(".")
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	return parent.Sync()
+}
+
+func fingerprint(dir *os.Root, name string) (fileVersion, error) {
+	info, err := dir.Lstat(name)
+	if err != nil {
+		return fileVersion{}, err
+	}
+	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > epub.MaxSize {
+		return fileVersion{}, errors.New("invalid EPUB file or size")
+	}
+	f, err := dir.Open(name)
+	if err != nil {
+		return fileVersion{}, err
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		return fileVersion{}, errors.New("EPUB changed during open")
+	}
+	h := sha256.New()
+	n, err := io.Copy(h, io.LimitReader(f, info.Size()+1))
+	if err != nil {
+		return fileVersion{}, err
+	}
+	if n != info.Size() {
+		return fileVersion{}, errors.New("EPUB changed while reading")
+	}
+	return fileVersion{hex.EncodeToString(h.Sum(nil)), n}, nil
 }

@@ -21,7 +21,10 @@ func TestFreshAndUpgradedSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer old.Close()
-	if _, err = old.Exec(v4Schema + "INSERT INTO catalog VALUES(1,'test');"); err != nil {
+	if _, err = old.Exec(v4Schema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = old.Exec("INSERT INTO catalog VALUES(1,'test')"); err != nil {
 		t.Fatal(err)
 	}
 	definitions := func(path string) string {
@@ -86,7 +89,7 @@ func TestV4CatalogAndCanonicalGroups(t *testing.T) {
 	}
 	defer db.Close()
 	var version, revision int
-	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 4 {
+	if err = db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 5 {
 		t.Fatalf("schema version %d, error %v", version, err)
 	}
 	var digest string
@@ -168,5 +171,43 @@ func TestV4CatalogAndCanonicalGroups(t *testing.T) {
 		if ok, err := reopened.HasDigest(ctx, digest); err != nil || ok != want {
 			t.Errorf("HasDigest(%q)=%v,%v, want %v", digest, ok, err, want)
 		}
+	}
+}
+
+func TestRefuseUnfinishedV4(t *testing.T) {
+	for name, insert := range map[string]string{
+		"stage":   `INSERT INTO epub_stages VALUES('op','f','a.epub')`,
+		"pending": `INSERT INTO pending_epub_edits VALUES('op','b','f',0,'a.epub',hex(zeroblob(32)),1,hex(zeroblob(32)),2,'now')`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "old.db")
+			old, err := sql.Open("sqlite", path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer old.Close()
+			if _, err := old.Exec(v4Schema); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := old.Exec(`INSERT INTO catalog VALUES(1,'catalog');
+ INSERT INTO books(id,title,title_sort,date_added,last_modified) VALUES('b','Title','Title','now','now');
+ INSERT INTO files VALUES('f','b','EPUB','a.epub',1,hex(zeroblob(32)),hex(zeroblob(32)))`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := old.Exec(insert); err != nil {
+				t.Fatal(err)
+			}
+			if db, err := Open(path, dir); err == nil {
+				db.Close()
+				t.Fatal("opened unfinished v4 catalog")
+			} else if !strings.Contains(err.Error(), "v4") {
+				t.Fatal(err)
+			}
+			var version, records int
+			if err := old.QueryRow(`SELECT user_version,(SELECT count(*) FROM epub_stages)+(SELECT count(*) FROM pending_epub_edits) FROM pragma_user_version`).Scan(&version, &records); err != nil || version != 4 || records != 1 {
+				t.Fatal(version, records, err)
+			}
+		})
 	}
 }

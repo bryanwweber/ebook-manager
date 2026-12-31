@@ -37,7 +37,6 @@ type EditDraft struct {
 
 type EditableBook struct {
 	HasCover               bool
-	PublicationPending     bool
 	ID                     string
 	File                   File
 	SHA256                 string
@@ -61,10 +60,9 @@ func readEditable(ctx context.Context, tx *sql.Tx, id string) (EditableBook, err
 	b := EditableBook{ID: id, AuthorUses: make(map[int64]int), SeriesUses: make(map[int64]int)}
 	d := &b.Draft
 	err := tx.QueryRowContext(ctx, `SELECT b.metadata_revision,b.title,b.title_sort,b.cover_path IS NOT NULL,
-		f.id,f.format,f.relative_path,f.size_bytes,f.sha256,
-		EXISTS(SELECT 1 FROM pending_epub_edits WHERE file_id=f.id)
+		f.id,f.format,f.relative_path,f.size_bytes,f.sha256
 		FROM books b JOIN files f ON b.id=f.book_id WHERE b.id=? AND f.format='EPUB'`, id).
-		Scan(&d.Revision, &d.Title, &d.TitleSort, &b.HasCover, &b.File.ID, &b.File.Format, &b.File.Path, &b.File.Size, &b.SHA256, &b.PublicationPending)
+		Scan(&d.Revision, &d.Title, &d.TitleSort, &b.HasCover, &b.File.ID, &b.File.Format, &b.File.Path, &b.File.Size, &b.SHA256)
 	if err != nil {
 		return EditableBook{}, err
 	}
