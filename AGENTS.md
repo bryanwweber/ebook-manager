@@ -21,7 +21,18 @@ No additional mention is needed.
 
 Skip agent review for documentation-only pull requests.
 
-For each implementation stage, ask a fresh high-reasoning reviewer to post
-its findings directly on the pull request using the configured GitHub App.
-Respond to each finding on GitHub, including the fix or the reason for
-disagreeing. Leave approval and merging to humans.
+**Main agent.** For each implementation stage, give a fresh high-reasoning
+reviewer the guidance below and ask it to post findings directly on the
+pull request using the configured GitHub App.
+
+Reviewer suggestions are optional. Weigh the likely benefit of each change
+against the complexity and maintenance cost it adds. Decline changes that
+add little value, including extra tests for obscure variations of an
+already covered case. Respond to each finding on GitHub with the fix or
+the reason for declining it. Leave approval and merging to humans.
+
+**Reviewer.** Assume one operator runs one service process against a
+SQLite library of hundreds to a few thousand books, with occasional
+metadata edits. Prefer simple solutions. Describe how a problem could
+arise at this scale and what the operator would lose. Avoid recommending
+extra machinery or exhaustive edge-case tests for unlikely failures.
