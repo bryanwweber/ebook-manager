@@ -146,7 +146,7 @@ func TestDraftValidation(t *testing.T) {
 		t.Fatal("allowed multiple series for EPUB 2")
 	}
 	p, err := db.PreviewEdit(ctx, id, d, "3.0")
-	if err != nil || len(p.Warnings) != 2 || p.After.Series[1].ID != 0 || p.After.Series[1].Position != "" {
+	if err != nil || len(p.Warnings) != 3 || p.After.Series[1].ID != 0 || p.After.Series[1].Position != "" {
 		t.Fatal(p, err)
 	}
 }

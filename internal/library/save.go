@@ -78,7 +78,7 @@ func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview, source
 	var size int64
 	var sum [sha256.Size]byte
 	// EPUB 2 stores a separate series sort name only in the catalog.
-	if version != "2.0" || !p.catalogSeriesOnly() {
+	if !p.CatalogOnly(version) {
 		temp = ".epub-edit-" + uuid.New().String() + ".tmp"
 		dst, err := dir.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 		if err != nil {
@@ -176,9 +176,10 @@ func (p EditPreview) commit(ctx context.Context, tx *sql.Tx) error {
 	return tx.Commit()
 }
 
-func (p EditPreview) catalogSeriesOnly() bool {
+// CatalogOnly reports whether Save will leave the original file untouched.
+func (p EditPreview) CatalogOnly(version string) bool {
 	a, b := p.Before.Draft.Series, p.After.Series
-	return slices.Equal(p.Changed, []string{"series"}) && len(a) == 1 && len(b) == 1 &&
+	return version == "2.0" && slices.Equal(p.Changed, []string{"series"}) && len(a) == 1 && len(b) == 1 &&
 		a[0].Name == b[0].Name && a[0].Position == b[0].Position
 }
 
@@ -229,12 +230,31 @@ func (p *EditPreview) epubEdit(source metadata.Metadata, version string) (epub.E
 	if !slices.Contains(p.Changed, "series") {
 		return edit, nil
 	}
-	if len(before.Series) != len(source.Series) {
+	return p.seriesEdit(edit, source.Series, version)
+}
+
+// ReviewSeries resolves legacy numeric positions against the same source as Save.
+// The review digest already binds the catalog draft and source SHA-256.
+func (p EditPreview) ReviewSeries(source *epub.Archive) ([]SeriesSelection, error) {
+	if slices.Contains(p.Changed, "series") {
+		_, err := p.seriesEdit(epub.Edit{}, metadata.EPUBFields(source.Fields()).Series, source.Info().Version)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return p.After.Series, nil
+}
+
+func (p *EditPreview) seriesEdit(edit epub.Edit, series []metadata.Series, version string) (epub.Edit, error) {
+	before, d := p.Before.Draft, p.After
+	if len(before.Series) != len(series) {
 		return edit, errIncompleteList
 	}
+	// Exact display names distinguish intentionally separate identities
+	// with the same folded key. Only use a unique folded fallback on import.
 	byName := make(map[string]metadata.Series)
-	for _, s := range source.Series {
-		byName[nameKey(s.Name)] = s
+	for _, s := range series {
+		byName[s.Name] = s
 	}
 	type membership struct {
 		source   metadata.Series
@@ -242,13 +262,29 @@ func (p *EditPreview) epubEdit(source metadata.Metadata, version string) (epub.E
 	}
 	original := make(map[int64]membership)
 	for _, s := range before.Series {
+		if raw, ok := byName[s.Name]; ok {
+			original[s.ID] = membership{raw, s.Position}
+			delete(byName, s.Name)
+		}
+	}
+	for _, s := range before.Series {
+		if _, ok := original[s.ID]; ok {
+			continue
+		}
 		key := nameKey(s.Name)
-		raw, ok := byName[key]
-		if !ok {
+		for name, raw := range byName {
+			if nameKey(name) != key {
+				continue
+			}
+			if _, matched := original[s.ID]; matched {
+				return edit, errIncompleteList
+			}
+			original[s.ID] = membership{raw, s.Position}
+			delete(byName, name)
+		}
+		if _, matched := original[s.ID]; !matched {
 			return edit, errIncompleteList
 		}
-		delete(byName, key)
-		original[s.ID] = membership{raw, s.Position}
 	}
 	// Preserve the reviewed snapshot. Resolve only unchanged numeric
 	// fallbacks from the original package before recording the edit.
@@ -264,7 +300,7 @@ func (p *EditPreview) epubEdit(source metadata.Metadata, version string) (epub.E
 				p.After.Series[i].Position = raw
 			}
 		}
-		edit.Series[i] = epub.Series{Name: s.Name, Sort: s.Sort, Original: prior.source.Name, Position: s.Position, ExactPosition: exact}
+		edit.Series[i] = epub.Series{Name: s.Name, Sort: s.Sort, Original: prior.source.Name, New: !exists, Position: s.Position, ExactPosition: exact}
 	}
 	return edit, nil
 }
