@@ -278,6 +278,29 @@ func TestSaveDuringFulfillment(t *testing.T) {
 	}
 }
 
+func TestShutdownAfterFulfillmentKeepsReceipt(t *testing.T) {
+	i, calls := newInbox(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	fulfill := i.fulfill
+	i.fulfill = func(ctx context.Context, db *library.DB, activation string, data []byte, work string) error {
+		err := fulfill(ctx, db, activation, data, work)
+		cancel() // Shutdown between successful fulfillment and writer acquisition.
+		return err
+	}
+	data := []byte("completed")
+	if err := i.importBook(ctx, "book.acsm", data); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	i.fulfill = fulfill
+	if err := i.importBook(t.Context(), "book.acsm", data); err != nil {
+		t.Fatal(err)
+	}
+	if len(*calls) != 1 || len(entries(t, handler(t, i.cfg.library))) != 1 {
+		t.Fatal("lost completed receipt", *calls)
+	}
+}
+
 func TestRegistrationRetry(t *testing.T) {
 	i, calls := newInbox(t)
 	i.db.Close()

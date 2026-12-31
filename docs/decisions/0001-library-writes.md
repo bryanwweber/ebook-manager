@@ -43,8 +43,9 @@ book under the writer so an edit cannot replace it mid-registration.
 
 Direct EPUB imports also copy, hash and validate private files outside the
 writer. Serialize only local import publication with saves. Recheck
-receipt and digest uniqueness, publish the finished directory and receipt together,
-and commit registration. Preserve retry after a failed registration.
+receipt and digest uniqueness. After successful fulfillment, let receipt
+publication finish during graceful shutdown. If registration fails or is
+canceled, retry from that receipt on restart.
 A save can wait briefly for local publication without import polling.
 Drafting and review never take the lock. Revisit this design before adding
 another process, watcher or external writer.

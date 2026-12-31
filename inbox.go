@@ -164,7 +164,13 @@ func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) erro
 }
 
 func (i *inbox) publishTicket(ctx context.Context, ticket, dest, work string) error {
-	imp, err := i.db.BeginImport(ctx)
+	wait := ctx
+	if work != "" {
+		// After fulfillment, finish publishing the receipt even on shutdown.
+		// Registration can retry from it without redeeming the ticket again.
+		wait = context.WithoutCancel(ctx)
+	}
+	imp, err := i.db.BeginImport(wait)
 	if err != nil {
 		return err
 	}
