@@ -1,17 +1,20 @@
 # 0001. Serialize library writes and keep drafts editable
 
-**Status** — Accepted for the library. The mobile editor supports titles and ordered authors.
+**Status** — The [simplification plan](../roadmap.md#next-milestone--simplify-library-writes)
+is accepted for future implementation. The deployed v4 release still uses
+the journal and blocks saves during imports.
 
 ## Context
 
 One operator runs one service process against a personal SQLite catalog of
 hundreds to a few thousand books. Metadata corrections are infrequent and
 apply to one book at a time. The operator may use several OPDS clients and
-accepts waiting for imports and saves to take turns. Correct metadata,
-consistent author and series groups, and safe recovery take priority over
-write throughput.
+needs to save while a distributor is slow. A single writer can protect
+local publication without serializing remote requests. The operator accepts
+manual recovery from a consistent backup if a crash separates a file
+replacement from its catalog update.
 
-## Decisions
+## Decisions that carry forward
 
 ### One access policy for the whole service
 
@@ -21,106 +24,83 @@ behind the same authenticated reverse proxy. Register `/manage/` alongside
 configuration and test cases without separating users. Revisit access
 control before sharing the library with other people.
 
-### One writer per library
+### Preserve the EPUB and group identities
 
-Share one [library handle](../../internal/library/database.go) across the
-inbox and web handlers. Its cancellable writer lock covers a complete import,
-save, or startup recovery. An import holds it from duplicate and receipt
-checks through registration, including any ACSM network request. This keeps
-a receipt retry from seeing a partially written sibling. SQLite transactions
-alone cannot protect those filesystem operations.
+Omitted credits preserve the list. An explicit empty list clears it.
+Reuse both spellings for an existing identity. Only correct an identity
+in place if this book is its sole user. Keep the complete draft on conflict
+and require a fresh review. Never automatically retry a disconnected save.
 
-Acquire the writer only for the operation. Reading a form, preparing a draft,
-looking up suggestions and reviewing a preview do not reserve the library.
-An import can introduce a matching author or make a series shared while a
-form is open. [Revalidate the reviewed snapshot](../../internal/library/journal.go)
-before committing, including the book revision, group identities and usage.
-Keep this check even with a single operator and a single writer.
+## Current v4 implementation
 
-The lock is process-local. Revisit this decision before running multiple
-service instances, allowing external writers or requiring concurrent edits.
+The writer covers the entire import, including fulfillment. Interactive
+saves use `TrySaveEPUB` and return HTTP 423 on contention. The editor polls
+import status and disables Save during imports. The server compares the
+normalized preview digest on save and revalidates the snapshot at commit.
 
-### Keep readers independent
+A save reserves a temporary sibling before creation. The catalog transaction
+records a pending replacement before rename. Existing downloads finish on
+open descriptors while new downloads of the pending file are withheld.
+Startup completes committed replacements, then removes reserved stages.
+It leaves untracked files alone and stops on unexpected state. See the
+[operator recovery instructions](../../README.md#interrupted-epub-replacements).
 
-A [download](../../internal/library/download.go) holds a separate read lock
-from catalog lookup through file open. Publication takes the corresponding
-write lock for the catalog transaction. Existing readers finish on their open
-file descriptors. New downloads of the affected file are withheld while its
-replacement is pending. Other books remain available. Digest ETags let
-range requests distinguish revisions saved within the same second.
+## Planned changes
 
-### Preserve the EPUB and recover interrupted writes
+### Writer scope
 
-Keep EPUB 2 and EPUB 3 in their original versions. Write supported changes
-into the file and disclose catalog-only fields in the preview. Match ordered
-authors by credit order and identity, and series by identity independently
-of list order. Preserve EPUB 3 position text such as `1.10` separately from
-numeric ordering. Reject ambiguous list replacements.
+Keep one process and one sequential inbox watcher. Check the ticket receipt
+and activation, fulfill the request and finish decryption in a private work
+directory outside the catalog writer. ADEPT cache queries use SQLite
+independently. An existing receipt skips fulfillment. Read and register its
+book under the writer so an edit cannot replace it mid-registration.
 
-A single writer can still crash between filesystem and database operations.
-Use a temporary sibling and the following durable records instead of keeping
-a second permanent copy of each book. Restore originals from operator backups.
+Serialize only local import publication with saves. Recheck receipt and
+digest uniqueness, publish the finished directory and receipt together,
+and commit registration. Preserve retry after a failed registration.
+A save can wait briefly for local publication without import polling.
+Drafting and review never take the lock. Revisit this design before adding
+another process, watcher or external writer.
 
-| State on restart | Action before serving or importing |
-| --- | --- |
-| Committed replacement in `pending_epub_edits` | Verify the catalog and file digests. Finish the rename if necessary, sync the directory and clear the journal entry. Never replay the metadata edit. |
-| Uncommitted reservation in `epub_stages` | After finishing committed replacements, verify the current book, remove the reserved temporary file if present, sync the directory and clear the reservation. |
-| Untracked temporary file | Leave it alone. A filename alone does not establish ownership. |
+### In-place replacement
 
-[Saving](../../internal/library/save.go) records the reservation before file
-creation and syncs the verified replacement and its directory before commit.
-The catalog transaction transfers responsibility to the publication journal.
-[Recovery](../../internal/library/recovery.go) stops on unexpected state so
-the operator can investigate without losing the remaining files.
+1. Under the writer, validate the reviewed revision and source digest.
+   Prepare the replacement as a unique `.epub-edit-<uuid>.tmp` sibling,
+   check the archive, sync the file and close it. Skip replacement for
+   catalog-only changes.
+2. Before rename, check the revision and affected group identities and
+   usage inside the SQLite transaction. A newly shared group can invalidate
+   a correction even when the book revision is unchanged. Reject conflicts
+   with HTTP 409 and current book data.
+3. Hold the publication write lock across rename, parent directory sync
+   and database commit. Atomically rename the sibling over the book.
+   After syncing the directory, update the book, author and series links,
+   current SHA-256, size and metadata revision in that one transaction.
+   Preserve the original import digest. Downloads hold the corresponding
+   read lock from catalog lookup through file open. Existing readers finish
+   on their original descriptors. Keep digest ETags for range requests.
 
-## Mobile editor during imports
+Rename is atomic only for the file. Before rename, discard the temporary
+file on failure and roll back. After rename, a failed directory sync, crash
+or uncertain commit can leave new bytes under old catalog metadata. Report
+known failures clearly. The operator must check both stores and restore
+a matching backup if they disagree. A revision alone cannot prove success.
 
-**An import blocks saving. The user can keep editing the draft.** Interactive
-saves use `TrySaveEPUB` to acquire the writer immediately or return HTTP 423.
-The blocking call remains available for internal use. The browser submits a
-revision, title fields and an ordered list only when editing authors.
-Omitting credits preserves the catalog list. An explicit empty list removes
-all credits. Existing IDs carry both spellings. A correction retains the ID
-only if the author belongs solely to this book. Always recheck this in the
-library because an import can change usage after the page loads.
-
-The server reconstructs the draft from the catalog
-and returns a digest of the full normalized preview. On save it repeats the
-preview and compares the digest before attempting the write. This keeps no
-server-side drafts. The digest detects stale reviews and provides no access
-control. The same proxy policy applies to reads and writes.
-
-The following rules also apply as series editing is added.
-
-- Show a persistent, accessible message near Save when an import is active.
-  Suggested wording is “Import in progress. Keep editing and save
-  when it finishes.” Disable Save and leave the fields and preview available.
-- Treat displayed status as advisory. An import can start between loading
-  the page and tapping Save. Have the server attempt to acquire the same
-  writer immediately for interactive saves. If occupied, return a distinct
-  busy result before staging or committing anything. Avoid a separate
-  check followed by a blocking save. Only label the cause as an import
-  when the server knows that it is one.
-- Preserve the complete draft, including group selections, author order,
-  sort names and exact volume text. Recheck availability when the page
-  regains focus and offer a manual status refresh. Announce availability
-  without moving focus. Require an explicit tap to save. Never queue or
-  automatically replay a write.
-- Revalidate on retry. If the reviewed data changed, show the differences
-  alongside the draft and require a fresh review. If a request disconnected
-  or publication may already have committed, check the saved revision and
-  recovery state before offering another save. A busy response is the only
-  one of these cases that guarantees the writer was never acquired.
+On startup, remove orphaned `.epub-edit-*.tmp` siblings in managed book
+directories on a best-effort basis. Reserve this pattern for the editor.
+Log cleanup failures and continue. Cleanup cannot reconcile a renamed
+book with SQLite. Retire both tracking tables only after the
+[v4 upgrade prerequisites](../../README.md#planned-upgrade-to-v5) are met.
 
 ### Acceptance checks for the editor
 
-1. Open a draft during a slow import. Change the author order and enter
-   `1.10`. Verify the busy message is announced and the draft survives
-   backgrounding and returning to the same open page.
-2. Start an import just before Save. Verify a prompt busy response, no
-   staging record, no revision change and no automatic save after release.
-3. Finish or fail the import. Refresh availability and explicitly retry.
-   Verify a single save succeeds if the preview is current. Repeat with
-   an import that makes a proposed author rename unsafe and require review.
-4. Lose the connection after commit. Verify the editor checks the outcome
-   and never applies the same edit a second time.
+1. Save during a stalled fulfillment. Then let registration make a reviewed
+   rename unsafe and verify the next save preserves the draft on conflict.
+2. Fail a write, sync or close before rename. Verify unchanged bytes and
+   catalog, no leftover sibling, and safe cleanup after simulated process
+   death. Leave unrelated files alone.
+3. Hold a download open across a save. Verify it finishes with the old
+   bytes and a new request gets the new bytes, length and ETag.
+4. Simulate failure between rename and commit on a disposable copy.
+   Exercise backup restoration. Also disconnect after a successful commit
+   and verify the editor never replays the write.

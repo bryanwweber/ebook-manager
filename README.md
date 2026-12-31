@@ -192,6 +192,29 @@ normalization, case folding and whitespace cleanup. The existing spelling
 and sort name take precedence. If multiple groups match, the importer
 creates a separate group and logs its ID for review.
 
+### Planned upgrade to v5
+
+**The current release still uses v4.** The [roadmap](docs/roadmap.md)
+plans to allow saves during ACSM downloads and remove import-status polling.
+Local publication will still take turns with saves.
+
+For the planned v5 release, first run the v4 release to finish any recovery
+and upgrade older catalogs. Stop it after recovery with no edits in progress.
+Back up the library, database and covers together. The v5 upgrade will
+refuse to proceed if either `pending_epub_edits` or `epub_stages` contains
+rows. Use v4 to resolve them before retrying. Never delete those rows by
+hand. The upgrade will drop both empty tables and set `user_version` to 5
+in one transaction, preserving the existing catalog. No reimport is needed.
+For rollback, restore the stopped v4 backup.
+
+In v5, Save will sync and close a temporary sibling, rename it over the
+EPUB, sync the directory, then commit the catalog update. A failure before
+rename leaves the original intact. If a save is interrupted after rename,
+stop the service and compare the EPUB with the catalog's size and SHA-256.
+If they disagree or you cannot verify consistency, restore all stores
+together from a consistent backup. Restarting will only clean up abandoned
+editor temporary files. It cannot finish a missing catalog update.
+
 ## Import EPUBs directly
 
 Drop a DRM-free `.epub` into the top level of the inbox. Direct imports work
