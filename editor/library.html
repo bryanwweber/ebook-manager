@@ -6,7 +6,7 @@
   <title>{{if .Book}}{{.Book.Draft.Title}}{{else}}EPUB library{{end}} · Ebook Manager</title>
   <script src="/manage/theme.js"></script>
   <link rel="stylesheet" href="/manage/library.css">
-  {{if and .Book (not .Book.PublicationPending)}}<script type="module" src="/manage/edit.js"></script>{{end}}
+  {{if .Book}}<script type="module" src="/manage/edit.js"></script>{{end}}
 </head>
 <body>
 <header>
@@ -33,9 +33,6 @@
     </div>
   </div>
   {{with .Book.Draft}}
-  {{if $.Book.PublicationPending}}
-  <p role="alert">The catalog has changed, but EPUB replacement is pending. Reload to check again. If this persists, restart the service for recovery.</p>
-  {{else}}
   <details id="editor" hidden>
     <summary>Edit title and authors</summary>
     <form id="draft" method="post" autocomplete="off" data-revision="{{.Revision}}">
@@ -85,7 +82,6 @@
       <a id="current" href="" target="_blank" rel="noopener" hidden>Check current book in a new tab</a>
     </form>
   </details>
-  {{end}}
   <h2>Authors</h2>
   <ol id="authors">
   {{range .Authors}}

@@ -20,15 +20,12 @@ import (
 //go:embed schema.sql
 var schema string
 
-//go:embed v2.sql
-var schemaV2 string
-
 type DB struct {
 	CatalogID string
 	*sql.DB
 	covers      string
-	writer      chan struct{} // serialize local publication, saves and recovery
-	publication sync.RWMutex  // only protects download lookup through file open
+	writer      chan struct{} // serialize local publication and saves
+	publication sync.RWMutex  // pair download lookup/open with rename through commit
 }
 
 func Open(database, covers string) (*DB, error) {
@@ -40,7 +37,10 @@ func Open(database, covers string) (*DB, error) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, fmt.Errorf("create database directory as UID %d GID %d: %w", os.Geteuid(), os.Getegid(), err)
 	}
-	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=rwc&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"}
+	// Reserve SQLite writes at BEGIN so an ADEPT cache write cannot block
+	// the upgrade from reader to writer after an EPUB rename. Read-only
+	// preview transactions remain deferred.
+	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=rwc&_txlock=immediate&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"}
 	db, err := sql.Open("sqlite", u.String())
 	if err != nil {
 		return nil, err
@@ -95,34 +95,20 @@ func (db *DB) initialize() error {
 		if _, err := tx.Exec("INSERT INTO catalog (id) VALUES (?)", uuid.New().String()); err != nil {
 			return err
 		}
-		fallthrough
-	case 1:
-		if _, err := tx.Exec(schemaV2); err != nil {
-			return err
-		}
-		for _, q := range []groupQueries{authorQueries, seriesQueries} {
-			if err := q.backfillNames(tx); err != nil {
-				return err
-			}
-		}
-		fallthrough
-	case 2:
-		// Preserve the submitted spelling separately from numeric OPDS order.
-		if _, err := tx.Exec(`ALTER TABLE book_series ADD COLUMN position_text TEXT;
-			PRAGMA user_version = 3;`); err != nil {
-			return err
-		}
-		fallthrough
-	case 3:
-		if _, err := tx.Exec(`CREATE TABLE epub_stages (
-			operation_id TEXT PRIMARY KEY NOT NULL,
-			file_id TEXT NOT NULL REFERENCES files(id),
-			relative_path TEXT NOT NULL
-		);
-		PRAGMA user_version = 4;`); err != nil {
-			return err
-		}
+	case 1, 2, 3:
+		return fmt.Errorf("library schema version %d needs the v4 release to upgrade first", version)
 	case 4:
+		var unfinished bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pending_epub_edits) OR EXISTS(SELECT 1 FROM epub_stages)`).Scan(&unfinished); err != nil {
+			return err
+		}
+		if unfinished {
+			return errors.New("unfinished EPUB work: run the v4 release to complete recovery before upgrading")
+		}
+		if _, err := tx.Exec(`DROP TABLE pending_epub_edits; DROP TABLE epub_stages; PRAGMA user_version = 5;`); err != nil {
+			return err
+		}
+	case 5:
 	default:
 		return fmt.Errorf("unsupported library schema version %d", version)
 	}

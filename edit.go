@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
@@ -51,11 +52,6 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 			b, err := db.Editable(ctx, id)
 			if err != nil {
 				http.Error(w, "Cannot load this book.", http.StatusNotFound)
-				return b, false
-			}
-			// A committed revision may still be waiting for the EPUB rename.
-			if b.PublicationPending {
-				http.Error(w, "EPUB replacement pending. If this persists, restart the service for recovery.", http.StatusServiceUnavailable)
 				return b, false
 			}
 			return b, true
@@ -137,8 +133,9 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 		switch {
 		case err == nil:
 			w.WriteHeader(http.StatusNoContent)
-		case errors.Is(err, library.ErrPublicationPending):
-			http.Error(w, "Publication needs recovery. Restart the service and check this book before editing.", http.StatusServiceUnavailable)
+		case errors.Is(err, library.ErrAfterRename):
+			slog.Error("Check EPUB and catalog before continuing", "book", id, "error", err)
+			http.Error(w, "EPUB replaced. Stop the service and check the file and catalog before continuing. Restore a matching backup if they disagree.", http.StatusInternalServerError)
 		case errors.Is(err, library.ErrEditConflict):
 			conflict()
 		default:

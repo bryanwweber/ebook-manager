@@ -125,17 +125,9 @@ func TestTitleEditor(t *testing.T) {
 			if err != nil || after.Title != review.Title || after.TitleSort != review.Sort || after.Authors[0].Name != "Ada" {
 				t.Fatal(after, err)
 			}
-			// A lost response can leave the catalog ahead of publication.
-			// Checking either the current book or the stale draft must say so.
-			_, err = db.Exec(`INSERT INTO pending_epub_edits
-				(operation_id,book_id,file_id,expected_revision,relative_path,previous_sha256,previous_size,replacement_sha256,replacement_size,created_at)
-				VALUES('test',?,?,?,?,?,?,?,?,datetime('now'))`, id, current.File.ID, before.Draft.Revision, current.File.Path, before.SHA256, before.File.Size, current.SHA256, current.File.Size)
-			if err != nil {
-				t.Fatal(err)
-			}
-			page := get(h, "/manage/books/"+id).Body.String()
-			if !strings.Contains(page, "restart the service for recovery") || strings.Contains(page, `id="draft"`) || !strings.Contains(post("preview", 503), "recovery") {
-				t.Fatal(page)
+			download := get(h, "/books/"+current.File.ID)
+			if download.Code != 200 || download.Header().Get("ETag") != strconv.Quote(current.SHA256) || int64(download.Body.Len()) != current.File.Size || fmt.Sprintf("%x", sha256.Sum256(download.Body.Bytes())) != current.SHA256 {
+				t.Fatal("download did not follow save")
 			}
 
 		})

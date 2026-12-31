@@ -15,13 +15,15 @@ CREATE TABLE books (
     last_modified TEXT NOT NULL,
     rating INTEGER CHECK (rating BETWEEN 0 AND 10),
     page_count INTEGER CHECK (page_count > 0),
-    cover_path TEXT
+    cover_path TEXT,
+    metadata_revision INTEGER NOT NULL DEFAULT 0 CHECK (metadata_revision >= 0)
 );
 
 CREATE TABLE authors (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
-    sort_name TEXT NOT NULL
+    sort_name TEXT NOT NULL,
+    name_key TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE book_authors (
@@ -35,13 +37,15 @@ CREATE TABLE book_authors (
 CREATE TABLE series (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
-    sort_name TEXT NOT NULL
+    sort_name TEXT NOT NULL,
+    name_key TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE book_series (
     book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
     series_id INTEGER NOT NULL REFERENCES series(id),
     position REAL,
+    position_text TEXT,
     PRIMARY KEY (book_id, series_id)
 );
 
@@ -65,6 +69,7 @@ CREATE TABLE files (
     relative_path TEXT NOT NULL UNIQUE,
     size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
     sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
+    original_sha256 TEXT NOT NULL CHECK (length(original_sha256) = 64),
     UNIQUE (book_id, format)
 );
 
@@ -90,5 +95,15 @@ CREATE INDEX series_sort ON series(sort_name);
 CREATE INDEX books_by_author ON book_authors(author_id);
 CREATE INDEX books_by_series ON book_series(series_id, position);
 CREATE INDEX identifiers_lookup ON identifiers(type, value);
+CREATE INDEX authors_name_key ON authors(name_key);
+CREATE INDEX series_name_key ON series(name_key);
+CREATE INDEX files_sha256 ON files(sha256);
+CREATE INDEX files_original_sha256 ON files(original_sha256);
 
-PRAGMA user_version = 1;
+CREATE TRIGGER preserve_import_digest BEFORE UPDATE OF original_sha256 ON files
+WHEN NEW.original_sha256 != OLD.original_sha256
+BEGIN
+    SELECT RAISE(ABORT, 'cannot change original file digest');
+END;
+
+PRAGMA user_version = 5;
