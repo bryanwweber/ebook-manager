@@ -277,6 +277,8 @@ Drop an `.acsm` file in the inbox. The watcher also accepts `.ascm` and
 uppercase extensions. It scans the top level on startup and every five
 seconds, waiting for two matching observations before submitting a ticket.
 
+- The download limit is 512 MiB for both EPUB and PDF. Oversized downloads
+  leave no receipt.
 - The inbox can be read-only. Each successful download goes into a library
   subdirectory named for the ticket's SHA-256 digest. Keeping that directory
   prevents another fulfillment after a restart or a ticket rename.
