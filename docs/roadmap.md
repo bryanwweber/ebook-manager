@@ -5,6 +5,11 @@ The [mobile editor](../README.md#edit-epub-titles-and-authors-on-a-phone)
 saves titles and ordered authors. Series and volume editing comes after
 simplification, followed by external lookup.
 
+This roadmap summarizes the [original simplification review](simplification-handoff.md)
+in the next milestone. Read the full review for context and implementation
+suggestions. Follow the roadmap and the [library writes decision](decisions/0001-library-writes.md)
+for the subsequent decisions on manual recovery and the in-place v4 upgrade.
+
 ## Goals and boundaries
 
 - Prefer correctness over field coverage. Reject unsafe edits before
