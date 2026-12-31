@@ -6,7 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"reflect"
+
 	"slices"
 	"strconv"
 	"time"
@@ -19,7 +19,7 @@ import (
 // staged file together. The caller must first sync the verified staging file
 // and its directory. On an uncertain commit, consult the journal before
 // removing anything. Recovery must finish the rename, never replay the edit.
-func (db *DB) queueEPUBEdit(ctx context.Context, preview EditPreview, version string, operation uuid.UUID, digest [sha256.Size]byte, size int64) error {
+func (db *DB) queueEPUBEdit(ctx context.Context, preview EditPreview, operation uuid.UUID, digest [sha256.Size]byte, size int64) error {
 	b := preview.Before
 	replacement := hex.EncodeToString(digest[:])
 	if size <= 0 || size > epub.MaxSize || operation == (uuid.UUID{}) || (replacement == b.SHA256 && size != b.File.Size) {
@@ -36,14 +36,26 @@ func (db *DB) queueEPUBEdit(ctx context.Context, preview EditPreview, version st
 	defer tx.Rollback()
 	now := time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
 
-	// An import or edit may have changed the reviewed snapshot before
-	// this save acquired the writer. Revalidate it once in the transaction.
-	current, err := previewEdit(ctx, tx, b.ID, preview.After, version)
-	if err != nil {
+	if err := preview.checkRevision(ctx, tx); err != nil {
 		return err
 	}
-	if len(current.Changed) == 0 || !reflect.DeepEqual(current, preview) {
-		return ErrEditConflict
+	for _, g := range preview.groups {
+		state, err := g.queries.lookup(ctx, tx, g.id)
+		if err != nil {
+			return err
+		}
+		if state != g.state {
+			return ErrEditConflict
+		}
+		if g.key != "" {
+			var duplicate bool
+			if err := tx.QueryRowContext(ctx, g.queries.duplicate, g.key, g.id).Scan(&duplicate); err != nil {
+				return err
+			}
+			if duplicate != g.duplicate {
+				return ErrEditConflict
+			}
+		}
 	}
 	// A prior operation can still be pending if publication failed.
 	result, err := tx.ExecContext(ctx, `INSERT INTO pending_epub_edits
@@ -60,13 +72,13 @@ func (db *DB) queueEPUBEdit(ctx context.Context, preview EditPreview, version st
 		return ErrEditConflict
 	}
 
-	d := current.After
-	if slices.Contains(current.Changed, "authors") {
+	d := preview.After
+	if slices.Contains(preview.Changed, "authors") {
 		if err := replaceAuthors(ctx, tx, b.ID, d.Authors); err != nil {
 			return err
 		}
 	}
-	if slices.Contains(current.Changed, "series") {
+	if slices.Contains(preview.Changed, "series") {
 		if err := replaceSeries(ctx, tx, b.ID, d.Series); err != nil {
 			return err
 		}

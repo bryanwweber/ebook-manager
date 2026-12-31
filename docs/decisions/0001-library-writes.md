@@ -53,8 +53,18 @@ another process, watcher or external writer.
 ### Reviewed saves
 
 A single cancellable `SaveEPUB` waits for the writer. The server compares
-the normalized preview digest on save and revalidates the snapshot at
-commit. The editor keeps drafts available without polling import status.
+the normalized preview digest on save. The transaction checks the book
+revision, file identity, selected group spellings and usage, and whether
+a new or corrected name would trigger a different duplicate warning.
+The editor keeps drafts available without polling import status.
+
+The save request reuses the inspected package fields for group matching
+and the original XML tree for targeted edits. The writer checks the
+source digest once. It verifies the output archive identity and payloads
+and hashes the replacement once. Import-style metadata comparisons and
+cover decoding belong in round-trip tests. Only startup recovery needs
+to rediscover and verify the files from journal entries. This assumes
+the service is the sole writer throughout publication.
 
 A save reserves a temporary sibling before creation. The catalog transaction
 records a pending replacement before rename. Existing downloads finish on

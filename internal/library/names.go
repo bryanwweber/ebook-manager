@@ -23,7 +23,7 @@ type groupQueries struct {
 
 var authorQueries = groupQueries{
 	kind:      "authors",
-	byID:      "SELECT name,sort_name FROM authors WHERE id=?",
+	byID:      "SELECT name,sort_name,(SELECT count(*) FROM book_authors WHERE author_id=authors.id) FROM authors WHERE id=?",
 	duplicate: "SELECT EXISTS(SELECT 1 FROM authors WHERE name_key=? AND id<>?)",
 	match:     "SELECT count(*),coalesce(min(id),0) FROM authors WHERE name_key=?",
 	insert:    "INSERT INTO authors(name,sort_name,name_key) VALUES(?,?,?)",
@@ -34,7 +34,7 @@ var authorQueries = groupQueries{
 
 var seriesQueries = groupQueries{
 	kind:      "series",
-	byID:      "SELECT name,sort_name FROM series WHERE id=?",
+	byID:      "SELECT name,sort_name,(SELECT count(*) FROM book_series WHERE series_id=series.id) FROM series WHERE id=?",
 	duplicate: "SELECT EXISTS(SELECT 1 FROM series WHERE name_key=? AND id<>?)",
 	match:     "SELECT count(*),coalesce(min(id),0) FROM series WHERE name_key=?",
 	insert:    "INSERT INTO series(name,sort_name,name_key) VALUES(?,?,?)",
