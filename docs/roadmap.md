@@ -49,12 +49,12 @@ before changing the save path. These constraints apply throughout.
 
 ## Next milestone — simplify library writes
 
-Stage 1 is implemented. Stage 2 is next. The [write decision](decisions/0001-library-writes.md)
+Stages 1 and 2 are implemented. Stage 3 is next. The [write decision](decisions/0001-library-writes.md)
 describes the transition from the deployed v4 catalog. Keep the single
 inbox watcher, PDF support, OPDS feeds, proxy policy and ADEPT processing
 unchanged apart from the download limit. Internal APIs may change freely.
 
-### 1. Fix two independent bugs (implemented)
+### 1. Fix two independent bugs (implemented in [#22](https://github.com/bryanwweber/ebook-manager/pull/22))
 
 - [Distributor downloads](../internal/adept/book.go) use the direct EPUB
   input limit (512 MiB). One extra byte detects overflow even without
@@ -69,19 +69,18 @@ unchanged apart from the download limit. Internal APIs may change freely.
   Reopen **Change** and choose **Use new author**. The preserved correction
   should save as a separate identity without retyping either spelling.
 
-### 2. Let saves proceed during fulfillment
+### 2. Let saves proceed during fulfillment (implemented)
 
-Move network work outside the writer in [the inbox](../inbox.go) following
-the [locking plan](decisions/0001-library-writes.md#writer-scope).
-Hold a test distributor response open and complete a save before releasing
-it. Retry a receipt after failed registration and submit duplicate files.
-Verify one fulfillment per receipt and no duplicate catalog files.
+The [inbox](../inbox.go) prepares books outside the writer and serializes
+local publication with [cancellable saves](decisions/0001-library-writes.md#writer-scope).
+The editor no longer polls import status or disables Save during imports.
 
-Use one cancellable `SaveEPUB`. Remove `TrySaveEPUB`, `ErrWriterBusy`,
-the importing flag and accessor, HTTP 423 and `/manage/importing`.
-Delete `editor/status.js`, its focus and page-show listeners, the activity
-banner and import-based Save disabling. Verify there are no status requests
-and a newly shared author still forces review.
+- Hold a distributor response open and complete a save before releasing it.
+  Return the original EPUB bytes and verify the catalog still has one file.
+- Retry a receipt after failed registration. Verify one fulfillment per
+  receipt and no duplicate catalog files.
+- Verify no status requests occur on focus, page show or after 15 seconds.
+  Confirm a newly shared author still forces review with the draft intact.
 
 ### 3. Reduce work per save
 
