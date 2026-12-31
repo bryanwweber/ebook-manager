@@ -1,7 +1,8 @@
 # 0001. Serialize library writes and keep drafts editable
 
 **Status** — The [simplification plan](../roadmap.md#next-milestone--simplify-library-writes)
-is accepted for future implementation. The deployed v4 release still uses
+is underway. Stage 1 caps distributor downloads at the direct EPUB input
+limit and preserves unchanged author identities. The v4 writer still uses
 the journal and blocks saves during imports.
 
 ## Context

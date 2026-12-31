@@ -52,8 +52,10 @@ title to use the display title. Series are read-only.
   `#` identifies the catalog author. Check the example book and book count
   to distinguish people with similar names. Matches include PDF authors.
 - If only this book uses an author, **Correct this author** keeps that
-  identity. For a shared name, **Use new author** creates a separate entry
-  for this book. Check for existing matches before creating a new one.
+  identity. For a shared name, change either spelling and tap **Use new
+  author** to create a separate entry for this book. Leaving both spellings
+  unchanged keeps the selected identity. Check for existing matches before
+  creating a new one.
 - For a new or corrected name, review the optional sort suggestion. It moves
   the last word first. Tap it to apply it, enter a different sort name or
   leave the sort field empty to use the display name.
