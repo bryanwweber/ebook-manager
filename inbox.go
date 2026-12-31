@@ -123,21 +123,11 @@ func (i *inbox) scan(ctx context.Context) error {
 }
 
 func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) error {
-	imp, err := i.db.BeginImport(ctx)
-	if err != nil {
-		return err
-	}
-	defer imp.Close()
 	dest := filepath.Join(i.cfg.library, fmt.Sprintf("%x", sha256.Sum256(data)))
-	if info, err := os.Lstat(dest); err == nil {
-		if info.IsDir() {
-			if err := i.register(ctx, imp, dest); err != nil {
-				return err
-			}
-			slog.Info("Book already imported", "ticket", ticket)
-			return nil
-		}
-		return errors.New("import destination is occupied")
+	// The single watcher can skip fulfillment based on the receipt directory
+	// alone. Only inspect its contents while holding the writer.
+	if _, err := os.Lstat(dest); err == nil {
+		return i.publishTicket(ctx, ticket, dest, "")
 	} else if !os.IsNotExist(err) {
 		return err
 	}
@@ -155,12 +145,12 @@ func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) erro
 		return err
 	}
 	defer os.RemoveAll(work)
-	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
+	download, cancel := context.WithTimeout(ctx, 180*time.Second)
 	defer cancel()
-	if err = i.fulfill(ctx, i.db, i.cfg.activation, data, work); err != nil {
+	if err = i.fulfill(download, i.db, i.cfg.activation, data, work); err != nil {
 		// Never log signed URLs, server responses or license data.
-		if ctx.Err() != nil {
-			return ctx.Err()
+		if download.Err() != nil {
+			return download.Err()
 		}
 		if errors.Is(err, adept.ErrDownloadTooLarge) {
 			return adept.ErrDownloadTooLarge
@@ -169,6 +159,27 @@ func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) erro
 			return adept.ErrProcessing
 		}
 		return errors.New("fulfillment failed")
+	}
+	return i.publishTicket(ctx, ticket, dest, work)
+}
+
+func (i *inbox) publishTicket(ctx context.Context, ticket, dest, work string) error {
+	imp, err := i.db.BeginImport(ctx)
+	if err != nil {
+		return err
+	}
+	defer imp.Close()
+	if info, err := os.Lstat(dest); err == nil {
+		if !info.IsDir() {
+			return errors.New("import destination is occupied")
+		}
+		if err := i.register(ctx, imp, dest); err != nil {
+			return err
+		}
+		slog.Info("Book already imported", "ticket", ticket)
+		return nil
+	} else if !os.IsNotExist(err) || work == "" {
+		return err
 	}
 	files, err := os.ReadDir(work)
 	if err != nil {

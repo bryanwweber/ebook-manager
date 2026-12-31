@@ -15,8 +15,8 @@ import (
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
 
-// Import owns the library writer from the first duplicate/receipt check
-// through publication and registration. Call Close on every exit path.
+// Import owns the library writer for local duplicate and receipt checks,
+// publication and registration. Call Close on every exit path.
 type Import struct{ db *DB }
 
 // Importing is advisory. A save must still acquire the writer itself.

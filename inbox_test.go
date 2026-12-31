@@ -9,7 +9,10 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"log"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -204,6 +207,74 @@ func TestFulfillmentFailureDoesNotPublish(t *testing.T) {
 				t.Fatal("failed fulfillment left a receipt or a staged file", files, err)
 			}
 		})
+	}
+}
+
+func TestSaveDuringFulfillment(t *testing.T) {
+	db, root, _, id := editorFixture(t, "3.0")
+	i, _ := newInbox(t)
+	i.db, i.cfg.library = db, root.Name()
+	original, err := root.ReadFile("one.epub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	preview, err := db.PreviewEdit(ctx, id, library.EditDraft{Title: "Revised"}, "3.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	started, release := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.(http.Flusher).Flush()
+		close(started)
+		select {
+		case <-release:
+			w.Write(original)
+		case <-r.Context().Done():
+		case <-ctx.Done():
+		}
+	}))
+	defer server.Close()
+	i.fulfill = func(ctx context.Context, _ *library.DB, _ string, _ []byte, work string) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
+		if err != nil {
+			return err
+		}
+		resp, err := server.Client().Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		data, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(work, "copy.epub"), data, 0600)
+	}
+	done := make(chan error, 1)
+	go func() { done <- i.importBook(ctx, "copy.acsm", []byte("ticket")) }()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("import ended before download: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	err = db.SaveEPUB(ctx, root, preview)
+	close(release)
+	if importErr := <-done; importErr != nil || err != nil {
+		t.Fatalf("save: %v, import: %v", err, importErr)
+	}
+	// A copy of the original download still matches the edited book.
+	var count int
+	if err := db.QueryRow("SELECT count(*) FROM files").Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+	book, err := db.Editable(ctx, id)
+	if err != nil || book.Draft.Title != "Revised" {
+		t.Fatal(book, err)
 	}
 }
 
