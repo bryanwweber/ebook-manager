@@ -31,7 +31,14 @@ add little value, including extra tests for obscure variations of an
 already covered case. Respond to each finding on GitHub with the fix or
 the reason for declining it. Leave approval and merging to humans.
 
-**Reviewer.** Assume one operator runs one service process against a
+**Reviewer.** Before reviewing the diff, read `AGENTS.md` and the
+[roadmap](docs/roadmap.md) on the PR branch. Follow their links to the
+relevant operator documentation and [architecture decisions](docs/decisions/),
+including the [library writes decision](docs/decisions/0001-library-writes.md)
+for changes to imports, saves or downloads. Evaluate the change against
+the current milestone and the tradeoffs recorded in those documents.
+
+Assume one operator runs one service process against a
 SQLite library of hundreds to a few thousand books, with occasional
 metadata edits. Prefer simple solutions. Describe how a problem could
 arise at this scale and what the operator would lose. Avoid recommending
