@@ -15,9 +15,9 @@ fulfills a ticket or the service prepares a book. Saves and local import
 publication take turns, so a save may wait briefly for registration.
 
 Readers can browse and download during imports and edits. An open download
-finishes with its original bytes. A book being replaced is briefly unavailable
-for new downloads while its replacement is pending. A stale edit must be
-reviewed again if the book or its author or series groups have changed.
+finishes with its original bytes. New downloads wait briefly during
+replacement so they open the corresponding file and catalog revision.
+A stale edit must be reviewed again if the book or its author or series groups have changed.
 
 See [the architecture decision on library writes and editor behavior](docs/decisions/0001-library-writes.md)
 for the rationale and mobile workflow.
@@ -67,10 +67,12 @@ The inbox copy stays untouched. Keep backups for undo.
 Drafts live in the open page. If an import makes a corrected author shared after
 review, the editor keeps your draft and asks you to review again. Choose
 an existing match or use a new author for this book.
-If a save is interrupted, check the book in a new tab before retrying.
-If the book changed, the page shows the current metadata and keeps your draft
-for a fresh review. If EPUB replacement stays pending, restart the service
-for recovery before editing again.
+
+If the connection drops, check the book in a new tab before retrying.
+The editor never resubmits a save automatically. If the service stopped
+during Save or reports a replacement error, follow the
+[recovery instructions](#interrupted-epub-replacements).
+
 Save checks the original file against the catalog digest and verifies the
 replacement ZIP and its contents before publication. An unsupported or
 ambiguous EPUB can fail these checks. Leave library files unchanged while
@@ -158,62 +160,59 @@ files, covers and receipts together.
 
 ### Interrupted EPUB replacements
 
-At startup the service finishes journaled EPUB replacements before serving
-downloads or watching the inbox. It checks the catalog revision, file sizes
-and SHA-256 digests. If the original is still in place, it renames the
-verified staging file over it. If the rename already succeeded, it syncs
-the directory and clears the journal without repeating the edit.
+Use a filesystem that supports atomic same-directory rename and directory
+sync. Save writes, verifies, syncs and closes a temporary sibling before
+renaming it over the EPUB. The service then syncs the directory and commits
+the SQLite transaction. Failure before rename leaves the original intact.
 
-Before writing a temporary file, the service records its operation ID and
-book path in SQLite. Once committed replacements are complete, startup
-checks the current book against the catalog and removes abandoned temporary
-files for those recorded operations. It leaves untracked files alone.
+**If the service crashes during Save or reports that the EPUB was replaced
+without a confirmed catalog update, stop the service.** The file may have
+changed even if the catalog revision did not. Restarting cannot reconcile
+the two. A mismatched book may be unavailable or served with stale metadata.
 
-Use one writer and a filesystem that supports atomic same-directory rename
-and directory sync. If recovery fails, leave the hidden staging file and
-database intact. Check the library mount and permissions before restarting.
-If file contents no longer match the journal, restore the library and
-database together from a consistent backup.
+1. Locate the affected file in the stopped catalog. The book ID is the last
+   component of the editor URL and appears in the service error log.
+   Use a read-only SQLite client to inspect the corresponding row.
 
-### Catalog upgrade
+   ```sql
+   SELECT book_id, relative_path, size_bytes, sha256
+   FROM files WHERE format = 'EPUB';
+   ```
 
-On first startup with a version 1, 2 or 3 catalog, the service upgrades SQLite to
-version 4 in a single transaction. Back up the stopped service before
-upgrading. Older releases cannot open a version 4 catalog. To roll back,
-restore the matching backup with the service stopped.
+2. Compare the file under the library root with its recorded byte count
+   and SHA-256 using `wc -c` and `sha256sum`. Use the current `sha256` column.
+   The original import digest stays unchanged after edits.
+3. If the values disagree or you cannot confirm consistency, restore the
+   library, catalog and covers together from a matching stopped backup
+   before restarting. Changes since that backup will be lost.
 
-Version 4 adds the staging records used for interrupted replacements.
-Version 3 records the original text of dotted series positions such as
-`1.10` alongside the numeric value used for sorting. Older rows retain
-their numeric positions. The migration does not rescan book files.
+Reserve `.epub-edit-*.tmp` in managed EPUB directories for the editor.
+Startup removes abandoned temporary siblings on a best-effort basis and
+logs cleanup failures. It never installs a leftover file.
+
+### Upgrade to v5
+
+New catalogs start at schema version 5. To upgrade an existing library,
+keep the [last v4 source](https://github.com/bryanwweber/ebook-manager/tree/3c6db18540872919d66eaf0cee963992c6b3749e)
+or its image available until you have verified the upgrade.
+
+1. Run v4 first to upgrade versions 1–3 and complete any interrupted v4
+   replacements. Stop it after recovery with no edits in progress.
+2. Back up the stopped library, database and covers together.
+3. Start v5. It refuses the upgrade if either `pending_epub_edits` or
+   `epub_stages` contains rows. Use v4 to finish recovery before retrying.
+   Never delete those rows by hand.
+4. Verify the catalog and download a book. To roll back, stop v5 and
+   restore the matching v4 backup before running v4.
+
+The upgrade drops both empty tracking tables and sets `user_version` to 5
+in one transaction. No reimport is needed.
 
 The upgrade preserves book IDs, files and existing groups. New imports
 reuse an author or series when exactly one name matches after Unicode
 normalization, case folding and whitespace cleanup. The existing spelling
 and sort name take precedence. If multiple groups match, the importer
 creates a separate group and logs its ID for review.
-
-### Planned upgrade to v5
-
-**The current release still uses v4.** The [roadmap](docs/roadmap.md)
-describes the remaining work before the upgrade.
-
-For the planned v5 release, first run the v4 release to finish any recovery
-and upgrade older catalogs. Stop it after recovery with no edits in progress.
-Back up the library, database and covers together. The v5 upgrade will
-refuse to proceed if either `pending_epub_edits` or `epub_stages` contains
-rows. Use v4 to resolve them before retrying. Never delete those rows by
-hand. The upgrade will drop both empty tables and set `user_version` to 5
-in one transaction, preserving the existing catalog. No reimport is needed.
-For rollback, restore the stopped v4 backup.
-
-In v5, Save will sync and close a temporary sibling, rename it over the
-EPUB, sync the directory, then commit the catalog update. A failure before
-rename leaves the original intact. If a save is interrupted after rename,
-stop the service and compare the EPUB with the catalog's size and SHA-256.
-If they disagree or you cannot verify consistency, restore all stores
-together from a consistent backup. Restarting will only clean up abandoned
-editor temporary files. It cannot finish a missing catalog update.
 
 ## Import EPUBs directly
 

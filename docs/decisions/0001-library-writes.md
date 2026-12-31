@@ -1,8 +1,8 @@
 # 0001. Serialize library writes and keep drafts editable
 
-**Status** — The [simplification plan](../roadmap.md#next-milestone--simplify-library-writes)
-is underway. Saves can proceed during fulfillment. The v4 catalog still
-uses the publication journal.
+**Status** — Implemented in schema v5. See the
+[upgrade instructions](../../README.md#upgrade-to-v5) and
+[operator recovery instructions](../../README.md#interrupted-epub-replacements).
 
 ## Context
 
@@ -31,7 +31,7 @@ Reuse both spellings for an existing identity. Only correct an identity
 in place if this book is its sole user. Keep the complete draft on conflict
 and require a fresh review. Never automatically retry a disconnected save.
 
-## Current v4 implementation
+## Current v5 implementation
 
 ### Writer scope
 
@@ -62,18 +62,8 @@ The save request reuses the inspected package fields for group matching
 and the original XML tree for targeted edits. The writer checks the
 source digest once. It verifies the output archive identity and payloads
 and hashes the replacement once. Import-style metadata comparisons and
-cover decoding belong in round-trip tests. Only startup recovery needs
-to rediscover and verify the files from journal entries. This assumes
-the service is the sole writer throughout publication.
-
-A save reserves a temporary sibling before creation. The catalog transaction
-records a pending replacement before rename. Existing downloads finish on
-open descriptors while new downloads of the pending file are withheld.
-Startup completes committed replacements, then removes reserved stages.
-It leaves untracked files alone and stops on unexpected state. See the
-[operator recovery instructions](../../README.md#interrupted-epub-replacements).
-
-## Planned changes
+cover decoding belong in round-trip tests. This assumes the service
+is the sole writer throughout publication.
 
 ### In-place replacement
 
@@ -81,7 +71,9 @@ It leaves untracked files alone and stops on unexpected state. See the
    Prepare the replacement as a unique `.epub-edit-<uuid>.tmp` sibling,
    check the archive, sync the file and close it. Skip replacement for
    catalog-only changes.
-2. Before rename, check the revision and affected group identities and
+2. Reserve the SQLite write transaction before rename with `BEGIN IMMEDIATE`.
+   An independent ADEPT cache update could otherwise block a read transaction
+   from becoming a writer after the file has changed. Check the revision and affected group identities and
    usage inside the SQLite transaction. A newly shared group can invalidate
    a correction even when the book revision is unchanged. Reject conflicts
    with HTTP 409 and current book data.
@@ -93,6 +85,9 @@ It leaves untracked files alone and stops on unexpected state. See the
    read lock from catalog lookup through file open. Existing readers finish
    on their original descriptors. Keep digest ETags for range requests.
 
+Honor cancellation until the final check before rename. Once publication
+begins, finish the transaction even if the HTTP client disconnects.
+
 Rename is atomic only for the file. Before rename, discard the temporary
 file on failure and roll back. After rename, a failed directory sync, crash
 or uncertain commit can leave new bytes under old catalog metadata. Report
@@ -102,8 +97,8 @@ a matching backup if they disagree. A revision alone cannot prove success.
 On startup, remove orphaned `.epub-edit-*.tmp` siblings in managed book
 directories on a best-effort basis. Reserve this pattern for the editor.
 Log cleanup failures and continue. Cleanup cannot reconcile a renamed
-book with SQLite. Retire both tracking tables only after the
-[v4 upgrade prerequisites](../../README.md#planned-upgrade-to-v5) are met.
+book with SQLite. The v5 upgrade
+drops the tracking tables only after v4 has finished all outstanding work.
 
 ### Acceptance checks for the editor
 

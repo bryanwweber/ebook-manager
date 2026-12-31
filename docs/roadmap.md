@@ -1,14 +1,9 @@
 # EPUB metadata editor roadmap
 
-**Next step — simplify imports and in-place EPUB saves before adding fields.**
-The [mobile editor](../README.md#edit-epub-titles-and-authors-on-a-phone)
-saves titles and ordered authors. Series and volume editing comes after
-simplification, followed by external lookup.
-
-This roadmap summarizes the [original simplification review](simplification-handoff.md)
-in the next milestone. Read the full review for context and implementation
-suggestions. Follow the roadmap and the [library writes decision](decisions/0001-library-writes.md)
-for the subsequent decisions on manual recovery and the in-place v4 upgrade.
+**Next step — series and volume editing.** The
+[mobile editor](../README.md#edit-epub-titles-and-authors-on-a-phone)
+saves titles and ordered authors. Library write simplification is implemented
+in v5. External lookup follows series editing.
 
 ## Goals and boundaries
 
@@ -47,12 +42,11 @@ before changing the save path. These constraints apply throughout.
 | [#18](https://github.com/bryanwweber/ebook-manager/pull/18) | Title and sort-title drafts, comparison, explicit save and conflict handling |
 | [#19](https://github.com/bryanwweber/ebook-manager/pull/19) | Ordered author credits, existing-author suggestions, shared-name protection and optional family-name-first sort suggestions |
 
-## Next milestone — simplify library writes
+## Library write simplification
 
-Stages 1–3 are implemented. Stage 4 is next. The [write decision](decisions/0001-library-writes.md)
-describes the transition from the deployed v4 catalog. Keep the single
-inbox watcher, PDF support, OPDS feeds, proxy policy and ADEPT processing
-unchanged apart from the download limit. Internal APIs may change freely.
+The [original review](simplification-handoff.md) motivated these four stages.
+The [write decision](decisions/0001-library-writes.md) records the final
+choices for manual recovery and the v4 upgrade.
 
 ### 1. Fix two independent bugs (implemented in [#22](https://github.com/bryanwweber/ebook-manager/pull/22))
 
@@ -82,7 +76,7 @@ The editor no longer polls import status or disables Save during imports.
 - Verify no status requests occur on focus, page show or after 15 seconds.
   Confirm a newly shared author still forces review with the draft intact.
 
-### 3. Reduce work per save (implemented)
+### 3. Reduce work per save (implemented in [#24](https://github.com/bryanwweber/ebook-manager/pull/24))
 
 - [Save](../internal/library/save.go) reuses the inspected package and
   hashes the source and replacement once each. Cover decoding and full
@@ -90,7 +84,7 @@ The editor no longer polls import status or disables Save during imports.
 - [Rewrite](../internal/epub/rewrite.go) rejects empty or ambiguous edits,
   checks the output package identity and verifies ZIP payloads. Round-trip
   tests check unrelated entries, author order and exact series positions.
-- The [write transaction](../internal/library/journal.go) checks the revision,
+- The [write transaction](../internal/library/save.go) checks the revision,
   file and group state without recreating the preview. Keep the review
   digest. Verify that a stale tab receives HTTP 409 with current metadata
   and keeps its draft until the operator requests another review.
@@ -98,35 +92,22 @@ The editor no longer polls import status or disables Save during imports.
   cross-origin protection permits requests without either origin header
   (`Origin` or `Sec-Fetch-Site`).
 
-### 4. Replace the journal and ship schema v5 together
+### 4. In-place replacement and schema v5 (implemented)
 
-Implement the [replacement sequence](decisions/0001-library-writes.md#in-place-replacement)
-and [upgrade plan](../README.md#planned-upgrade-to-v5). Fold the needed
-author and series updates from `journal.go` into `save.go`. Retire
-`stages.go`, `recovery.go`, their journal-specific tests, and pending
-publication errors, flags and UI. Test failures on both sides of rename,
-orphan cleanup, uninterrupted downloads and catalog-only edits.
+[Save](../internal/library/save.go) publishes a verified sibling under the
+download lock and commits SQLite after directory sync. Startup removes
+abandoned siblings. See [manual recovery](../README.md#interrupted-epub-replacements)
+for failures after rename. The [v5 upgrade](../README.md#upgrade-to-v5)
+requires a clean v4 catalog. [Upgrade tests](../internal/library/upgrade_test.go)
+compare schemas, check populated data and refuse unfinished v4 work.
 
-Initialize new catalogs directly from `internal/library/schema.sql`.
-Fold in `v2.sql` and the inline v3/v4 changes. Preserve catalog identity,
-revisions, author and series name keys, ordered credits, exact position
-text, languages, identifiers, both file digests and their indexes, and
-both ADEPT cache tables. Replace `migration_test.go` and the old upgrade
-chain with tests comparing fresh and upgraded schemas, preserving populated
-v4 data and refusing unfinished v4 work. Keep SQL fixed and bind values.
-
-### Completion checks
-
-Run the [development checks](../README.md#development) including the race
-suite and static build. Compare production Go, SQL and editor line counts
-against the starting point and confirm a substantial net reduction. Keep
-OPDS, inbox, ADEPT and editor regression coverage. Update the README and
-write decision as each stage ships. Leave build outputs outside the checkout.
+Production Go, SQL and editor code fell from 7,439 lines before stage 1
+to 7,033 lines after stage 4, excluding tests and fixtures.
 
 Defer SQLite WAL and persistent or import-time thumbnails until measurements
 show contention or slow cover rendering on a full library page.
 
-## Following milestone — series and volumes
+## Next milestone — series and volumes
 
 Start with [the edit handler](../edit.go), [author controls](../editor/authors.js)
 and [mobile review](../editor/edit.js). Reuse the existing
