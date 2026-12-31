@@ -28,9 +28,6 @@ var editorCSS []byte
 //go:embed editor/theme.js
 var editorThemeJS []byte
 
-//go:embed editor/status.js
-var editorStatusJS []byte
-
 //go:embed editor/edit.js
 var editorEditJS []byte
 
@@ -43,7 +40,6 @@ type editorPage struct {
 	Page, Previous, Next, Total int
 	Books                       []library.Book
 	Book                        *library.EditableBook
-	Importing                   bool
 }
 
 func editorHandler(db *library.DB, root *os.Root) http.Handler {
@@ -69,14 +65,6 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 	mux.HandleFunc("GET /manage/theme.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Write(editorThemeJS)
-	})
-	mux.HandleFunc("GET /manage/status.js", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Write(editorStatusJS)
-	})
-	mux.HandleFunc("GET /manage/importing", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(strconv.FormatBool(db.Importing())))
 	})
 	show := func(w http.ResponseWriter, r *http.Request) {
 		data, err := loadEditorPage(db, r)
@@ -111,7 +99,7 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 func loadEditorPage(db *library.DB, r *http.Request) (editorPage, error) {
 	const pageSize = 25
 	query := r.URL.Query()
-	p := editorPage{Page: 1, Query: strings.TrimSpace(query.Get("q")), Importing: db.Importing()}
+	p := editorPage{Page: 1, Query: strings.TrimSpace(query.Get("q"))}
 	p.Letter = query.Get("letter")
 	if p.Letter != "" && p.Letter != titleLetter(p.Letter) {
 		return p, sql.ErrNoRows

@@ -14,7 +14,7 @@ import (
 
 func TestEditorRoutes(t *testing.T) {
 	h := handler(t, t.TempDir())
-	for _, path := range []string{"/manage/", "/manage/library.css", "/manage/status.js", "/manage/edit.js", "/manage/authors.js", "/manage/theme.js", "/manage/importing"} {
+	for _, path := range []string{"/manage/", "/manage/library.css", "/manage/edit.js", "/manage/authors.js", "/manage/theme.js"} {
 		w := get(h, path)
 		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 			t.Fatal(path, w)
@@ -23,8 +23,10 @@ func TestEditorRoutes(t *testing.T) {
 	if w := get(h, "/opds"); w.Code != 200 || strings.Contains(w.Body.String(), "/manage") {
 		t.Fatal(w)
 	}
-	if w := get(h, "/%6danage/"); w.Code != 404 {
-		t.Fatal(w)
+	for _, path := range []string{"/%6danage/", "/manage/status.js", "/manage/importing"} {
+		if w := get(h, path); w.Code != 404 {
+			t.Fatal(path, w)
+		}
 	}
 }
 
@@ -90,16 +92,6 @@ func TestEditorCatalog(t *testing.T) {
 	if w.Code != 405 {
 		t.Fatal(w)
 	}
-	check("/manage/importing", "false")
-	imp, err := db.BeginImport(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer imp.Close()
-	check("/manage/importing", "true")
-	check(path, "Import in progress", "1.10")
-	imp.Close()
-	check("/manage/importing", "false")
 }
 
 func TestSortTitleIndex(t *testing.T) {

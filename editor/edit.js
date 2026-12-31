@@ -12,11 +12,6 @@ let updated;
 
 const authors = authorDraft(clearReview);
 editor.hidden = false;
-editor.addEventListener("toggle", () => {
-  // Keep import status beside the save control while the editor is open.
-  if (editor.open) draft.insertBefore(activity, feedback);
-  else document.querySelector("main").prepend(activity);
-});
 
 function clearReview() {
   confirmation = undefined;
@@ -49,7 +44,7 @@ async function submitEdit(saving) {
       method: "POST", mode: "same-origin", redirect: "error", headers: { "X-Editor": "1" }, body
     });
     if (!response.ok) {
-      if (response.status !== 423) clearReview();
+      clearReview();
       if (response.status === 409) {
         updated = await response.json();
         document.title = updated.Title + " · Ebook Manager";
@@ -68,7 +63,6 @@ async function submitEdit(saving) {
       if (response.status >= 500) currentBook.hidden = false;
       if (!response.headers.get("content-type")?.startsWith("text/plain")) throw Error();
       feedback.textContent = await response.text();
-      if (response.status === 423) checkImport();
       return;
     }
     if (saving) {

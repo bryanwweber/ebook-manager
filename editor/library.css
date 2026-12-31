@@ -83,7 +83,6 @@ nav span { margin: auto; color: var(--muted) }
 .back { margin-bottom: 1.25rem }
 .label { margin-bottom: .6rem }
 main > h2 { margin: 2rem 0 .65rem }
-#activity:not([hidden]) { display: flex; gap: .6rem; align-items: center; justify-content: space-between; background: var(--notice); padding: .8rem; margin-bottom: 1.5rem; border-radius: .5rem }
 
 .letters {
   display: grid;
@@ -112,8 +111,6 @@ textarea {
 dd { margin: .25rem 0; display: grid; grid-template-columns: 4.5rem 1fr }
 dd span { color: var(--muted) }
 #feedback:not(:empty), #current:not([hidden]) { display: block; padding-top: .9rem }
-#draft #activity { margin: 1rem 0 0; flex-wrap: wrap }
-#draft #refresh { width: auto; margin: 0 }
 
 #draft h2, #person, #warnings:not(:empty) { margin-top: 1.2rem }
 #draft ol { margin-top: .6rem }

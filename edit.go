@@ -132,12 +132,10 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 			conflict()
 			return
 		}
-		err = db.TrySaveEPUB(ctx, root, p)
+		err = db.SaveEPUB(ctx, root, p)
 		switch {
 		case err == nil:
 			w.WriteHeader(http.StatusNoContent)
-		case errors.Is(err, library.ErrWriterBusy):
-			http.Error(w, "Library busy. Keep editing and try saving again when available.", http.StatusLocked)
 		case errors.Is(err, library.ErrPublicationPending):
 			http.Error(w, "Publication needs recovery. Restart the service and check this book before editing.", http.StatusServiceUnavailable)
 		case errors.Is(err, library.ErrEditConflict):

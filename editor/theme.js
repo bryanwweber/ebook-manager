@@ -20,6 +20,12 @@ function applyTheme() {
 restoreTheme();
 systemTheme.addEventListener("change", applyTheme);
 document.addEventListener("DOMContentLoaded", () => {
+  // Keep the book icon if a stored cover is missing or unreadable.
+  for (const image of document.querySelectorAll(".cover img")) {
+    image.addEventListener("error", () => image.hidden = true);
+    if (image.complete && !image.naturalWidth) image.hidden = true;
+  }
+
   const picker = document.querySelector("#theme");
   picker.value = theme;
   picker.hidden = false;
