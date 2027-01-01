@@ -29,6 +29,7 @@ type SeriesSelection struct {
 }
 
 type EditDraft struct {
+	IDs              BookIDs
 	Revision         int64
 	Title, TitleSort string
 	Authors          []Selection
@@ -123,6 +124,9 @@ func readEditable(ctx context.Context, tx *sql.Tx, id string) (EditableBook, err
 			return EditableBook{}, err
 		}
 		b.Identifiers = append(b.Identifiers, identifier)
+		if v := d.IDs.field(identifier.Type); v != nil && *v == "" {
+			*v = identifier.Value
+		}
 	}
 	return b, rows.Err()
 }
@@ -202,6 +206,9 @@ func (db *DB) PreviewEdit(ctx context.Context, id string, d EditDraft, version s
 		if version == "2.0" && s.Name != s.Sort {
 			p.Warnings = append(p.Warnings, "EPUB 2 series sort is stored only in the catalog")
 		}
+	}
+	if err := p.checkIDs(&d.IDs); err != nil {
+		return EditPreview{}, err
 	}
 	p.After = d
 	if b.Draft.Title != d.Title {

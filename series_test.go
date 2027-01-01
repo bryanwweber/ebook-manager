@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
@@ -20,29 +21,7 @@ func TestSeriesEditor(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			db, root, h, id := editorFixture(t, version)
 			form := url.Values{"revision": {"0"}, "title": {"Old"}, "sort": {"Old"}}
-			post := func(action string, want int) editReview {
-				t.Helper()
-				r := httptest.NewRequest("POST", "/manage/books/"+id+"/"+action, strings.NewReader(form.Encode()))
-				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-				r.Header.Set("X-Editor", "1")
-				w := httptest.NewRecorder()
-				h.ServeHTTP(w, r)
-				if w.Code != want {
-					t.Fatalf("%s: got %d %s, want %d", action, w.Code, w.Body.String(), want)
-				}
-				var review editReview
-				if want == 200 {
-					if err := json.Unmarshal(w.Body.Bytes(), &review); err != nil {
-						t.Fatal(err)
-					}
-					form.Set("review", review.Review)
-				}
-				if want == 204 {
-					n, _ := strconv.Atoi(form.Get("revision"))
-					form.Set("revision", strconv.Itoa(n+1))
-				}
-				return review
-			}
+			post := editPoster(t, h, id, form)
 			set := func(entries ...membership) {
 				t.Helper()
 				data, err := json.Marshal(entries)
@@ -155,5 +134,31 @@ func TestSeriesEditor(t *testing.T) {
 				t.Fatal(b, err)
 			}
 		})
+	}
+}
+
+func editPoster(t *testing.T, h http.Handler, id string, form url.Values) func(string, int) editReview {
+	return func(action string, want int) editReview {
+		t.Helper()
+		r := httptest.NewRequest("POST", "/manage/books/"+id+"/"+action, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("X-Editor", "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s: got %d %s, want %d", action, w.Code, w.Body.String(), want)
+		}
+		var review editReview
+		if want == 200 {
+			if err := json.Unmarshal(w.Body.Bytes(), &review); err != nil {
+				t.Fatal(err)
+			}
+			form.Set("review", review.Review)
+		}
+		if want == 204 {
+			n, _ := strconv.Atoi(form.Get("revision"))
+			form.Set("revision", strconv.Itoa(n+1))
+		}
+		return review
 	}
 }
