@@ -81,14 +81,17 @@ numbered volume. **Remove** takes the book out of that series.
 
 ### ISBN and Hardcover IDs
 
-Enter the ISBN for this EPUB edition. Spaces and hyphens are optional.
-A valid check digit cannot tell you whether a number belongs to the ebook,
-paperback or audiobook. Verify the product before saving. If the catalog
-has several ISBNs, the editor lists them and leaves them alone. Review
-also blocks changes to the package unique identifier and ambiguous or
-linked ISBN metadata.
+Enter one ISBN per line. Add a line to include another number, edit a
+line to correct it or delete a line to remove it. Spaces and hyphens are
+optional. Review shows each distinct number once. Check that each ISBN
+belongs to this ebook edition.
 
-1. Under **Search Hardcover**, tap the ISBN or the displayed title and
+The editor leaves the EPUB package identifier alone. If it supplied an
+ISBN, you can keep or correct the number like any other. Saving an edited
+ISBN list writes the selected numbers as supplementary identifiers.
+Review blocks removal if it would discard linked metadata.
+
+1. Under **Search Hardcover**, tap an ISBN or the displayed title and
    authors. The link opens a new tab and sends those terms to Hardcover.
    Changing the draft updates the links. No API token is needed.
 2. Check the work and its authors. For a [numeric Hardcover book link](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/guides/LinkingById.mdx)

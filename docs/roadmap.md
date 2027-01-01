@@ -148,7 +148,8 @@ and the [library write decision](decisions/0001-library-writes.md).
 The [editor](../editor/edit.js) links to Hardcover searches and numeric
 record checks. The [save path](../internal/library/identifiers.go) stores
 Hardcover IDs in SQLite and the [ISBN writer](../internal/epub/isbn.go)
-protects the package identifier. [HTTP tests](../identifiers_test.go)
+edits supplementary ISBNs one per line while preserving the package
+identifier. [HTTP tests](../identifiers_test.go)
 cover partial IDs, omitted values, corrections, removal and mixed saves.
 
 The phone checks verified the outgoing links and draft preservation.
