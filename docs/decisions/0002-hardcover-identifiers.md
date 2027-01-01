@@ -1,0 +1,64 @@
+# 0002. Match Hardcover works and editions manually
+
+**Status** — Accepted for the [four-stage roadmap](../roadmap.md#hardcover-metadata).
+
+## Context
+
+An EPUB can have incomplete credits, inconsistent spellings or an ISBN
+for a different product. A work can belong to several series and have
+print, audio and digital editions. Even two ebooks can have different
+[ISBNs](https://www.isbn-international.org/content/guidelines-assignment-e-books/26).
+A correct work match alone cannot establish which ISBN belongs in this file.
+
+## Matching and storage
+
+The operator chooses the work and edition on Hardcover and pastes their
+numeric IDs into the editor. Provide [stable links](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/guides/LinkingById.mdx)
+to check each entry. Never assume a URL slug is an ID.
+
+| Field | Meaning | Destination |
+| --- | --- | --- |
+| ISBN | Publication product verified for this EPUB | Catalog and EPUB where safe |
+| Hardcover book ID | Work across editions | Catalog only |
+| Hardcover edition ID | Specific edition of that work | Catalog only |
+
+A checksum validates ISBN syntax only. Require the operator to check the
+product before adopting an ISBN. Never offer a print or audio ISBN for an
+EPUB. A generic ebook label alone cannot establish an exact match. Leave
+the edition ID blank when uncertain. Save known values independently.
+
+Embed supported standard metadata wherever safe. Preserve the package
+unique identifier, its target and unrelated metadata. If several embedded
+identifiers make a change ambiguous, explain the conflict before saving.
+Never add service-specific data to the EPUB. A new import from the file
+alone will therefore lack the catalog's Hardcover links.
+
+## Search and retrieval
+
+Opening the search link sends the visible search terms to Hardcover in
+the operator's browser. Prefer ISBN when available and allow title and
+author search when the ISBN is absent or suspect. Keep local paths,
+catalog IDs and file contents private. Imports and browsing stay offline
+with respect to Hardcover.
+
+After manual matching, the operator can request a comparison. The server
+queries Hardcover by the two saved IDs only. Never fall back to an API
+search by ISBN, title or author. Reject a mismatched pair before offering
+changes. Keep a read-only catalog token in operator configuration outside
+the repository, image and browser. Follow the [API usage and rate limits](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/Getting-Started.mdx).
+No reading history, reviews or account data are needed.
+
+## Reconciliation
+
+Use the work for series memberships and the edition for title, ISBN and
+edition-specific credits. Show contributor roles and any uncertainty about
+order. Check [series position text](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/GraphQL/Schemas/BookSeries.mdx)
+before proposing a volume. A numeric 1.1 cannot establish the spelling
+1.10, and a compilation may span several positions.
+
+Keep the main title separate from subtitles and series decorations. For
+example, offer “Leviathan Wakes” as the title and “The Expanse” with
+volume 1 as structured metadata. Preserve genuine subtitle information.
+Require explicit selection before changing any spelling or moving text.
+The local catalog supplies established author and series spellings.
+The operator decides which differences to accept for each book.
