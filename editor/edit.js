@@ -23,7 +23,7 @@ function updateLinks() {
     link.textContent = terms + " ↗";
     link.href = "https://hardcover.app/search?" + new URLSearchParams({q: terms, type: "Books"});
   }
-  search("#isbn-search", draft.elements.isbn.value.replace(/[ -]/g, ""));
+  search("#isbn-search", draft.elements.isbn?.value.replace(/[ -]/g, "") || "");
   search("#title-search", [draft.elements.title.value.trim(), ...authors.names()].join(" ").trim());
   for (const kind of ["book", "edition"]) {
     const link = draft.querySelector("#check-" + kind);

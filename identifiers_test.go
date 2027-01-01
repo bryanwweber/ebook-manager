@@ -82,3 +82,27 @@ func TestIdentifierEditor(t *testing.T) {
 		})
 	}
 }
+
+func TestMultipleISBNs(t *testing.T) {
+	db, _, h, id := editorFixture(t, "3.0")
+	if _, err := db.Exec("INSERT INTO identifiers VALUES (?,'isbn','0306406152'),(?,'isbn','9780306406157')", id, id); err != nil {
+		t.Fatal(err)
+	}
+	page := get(h, "/manage/books/"+id)
+	for _, value := range []string{"0306406152", "9780306406157"} {
+		if !bytes.Contains(page.Body.Bytes(), []byte(value)) {
+			t.Fatal(page.Body.String())
+		}
+	}
+	form := url.Values{"revision": {"0"}, "title": {"Old"}, "sort": {"Old"}, "isbn": {"080442957X"}}
+	post := editPoster(t, h, id, form)
+	post("preview", 422)
+	form.Del("isbn")
+	form.Set("hardcover_book", "12")
+	post("preview", 200)
+	post("save", 204)
+	b, err := db.Editable(t.Context(), id)
+	if err != nil || len(b.MultipleISBNs) != 2 || b.Draft.IDs.ISBN != "" {
+		t.Fatal(b, err)
+	}
+}

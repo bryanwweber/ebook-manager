@@ -42,6 +42,7 @@ type EditableBook struct {
 	File                   File
 	SHA256                 string
 	Identifiers            []metadata.Identifier
+	MultipleISBNs          []string
 	AuthorUses, SeriesUses map[int64]int
 	Draft                  EditDraft
 }
@@ -124,9 +125,17 @@ func readEditable(ctx context.Context, tx *sql.Tx, id string) (EditableBook, err
 			return EditableBook{}, err
 		}
 		b.Identifiers = append(b.Identifiers, identifier)
-		if v := d.IDs.field(identifier.Type); v != nil && *v == "" {
+		if identifier.Type == "isbn" {
+			b.MultipleISBNs = append(b.MultipleISBNs, identifier.Value)
+		}
+		if v := d.IDs.field(identifier.Type); v != nil {
 			*v = identifier.Value
 		}
+	}
+	if len(b.MultipleISBNs) > 1 {
+		d.IDs.ISBN = ""
+	} else {
+		b.MultipleISBNs = nil
 	}
 	return b, rows.Err()
 }

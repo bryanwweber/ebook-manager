@@ -77,7 +77,12 @@
         <section id="identifiers">
           <h2>Identifiers</h2>
           <p class="sort">Use the ISBN for this EPUB edition. Check the format before saving.</p>
+          {{if $.Book.MultipleISBNs}}
+          <p>Multiple ISBNs found. ISBN editing is unavailable for this book.</p>
+          <ul>{{range $.Book.MultipleISBNs}}<li>{{.}}</li>{{end}}</ul>
+          {{else}}
           <label>ISBN<input name="isbn" data-key="ISBN" value="{{.IDs.ISBN}}" spellcheck="false"></label>
+          {{end}}
           <h2>Search Hardcover</h2>
           <p class="sort">Open a new tab to search by the terms shown below.</p>
           <a id="isbn-search" target="_blank" rel="noreferrer" hidden></a>
