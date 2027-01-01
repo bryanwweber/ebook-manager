@@ -76,16 +76,12 @@
         </section>
         <section id="identifiers">
           <h2>Identifiers</h2>
-          <p class="sort">Use the ISBN for this EPUB edition. Check the format before saving.</p>
-          {{if $.Book.MultipleISBNs}}
-          <p>Multiple ISBNs found. ISBN editing is unavailable for this book.</p>
-          <ul>{{range $.Book.MultipleISBNs}}<li>{{.}}</li>{{end}}</ul>
-          {{else}}
-          <label>ISBN<input name="isbn" data-key="ISBN" value="{{.IDs.ISBN}}" spellcheck="false"></label>
-          {{end}}
+          <p class="sort">Enter one ISBN per line. Check each one belongs to this EPUB edition.</p>
+          <label>ISBNs<textarea name="isbn" data-key="ISBN" rows="2" spellcheck="false">
+{{.IDs.ISBN}}</textarea></label>
           <h2>Search Hardcover</h2>
           <p class="sort">Open a new tab to search by the terms shown below.</p>
-          <a id="isbn-search" target="_blank" rel="noreferrer" hidden></a>
+          <div id="isbn-search"></div>
           <a id="title-search" target="_blank" rel="noreferrer" hidden></a>
           <p class="sort">Paste numeric IDs after checking the work and edition. Leave uncertain matches blank. Both IDs stay in the catalog.</p>
           <label>Hardcover book ID<input name="hardcover_book" data-key="HardcoverBook" inputmode="numeric" value="{{.IDs.HardcoverBook}}"></label>

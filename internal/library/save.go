@@ -217,7 +217,7 @@ func stageReplacement(ctx context.Context, src *epub.Archive, dst *os.File, edit
 var errIncompleteList = errors.New("cannot match all EPUB entries to catalog groups")
 
 func (p *EditPreview) epubEdit(source metadata.Metadata, version string) (epub.Edit, error) {
-	edit := epub.Edit{ISBN: p.ISBNChange()}
+	edit := epub.Edit{ISBNs: p.ChangedISBNs()}
 	before, d := p.Before.Draft, p.After
 	if slices.Contains(p.Changed, "title") || slices.Contains(p.Changed, "title_sort") {
 		edit.Title, edit.TitleSort = d.Title, d.TitleSort

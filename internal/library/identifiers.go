@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -36,11 +37,19 @@ func (p *EditPreview) checkIDs(ids *BookIDs) error {
 		*value = strings.TrimSpace(*value)
 		if *value != "" {
 			if kind == "isbn" {
-				n, ok := epub.NormalizeISBN(*value)
-				if !ok {
-					return &FieldError{"ISBN", "enter an ISBN-10 or ISBN-13 with a valid checksum"}
+				var numbers []string
+				for line := range strings.SplitSeq(*value, "\n") {
+					if strings.TrimSpace(line) == "" {
+						continue
+					}
+					n, ok := epub.NormalizeISBN(line)
+					if !ok {
+						return &FieldError{"ISBN", "enter one ISBN-10 or ISBN-13 per line with a valid checksum"}
+					}
+					numbers = append(numbers, n)
 				}
-				*value = n
+				slices.Sort(numbers)
+				*value = strings.Join(slices.Compact(numbers), "\n")
 			} else {
 				id, err := strconv.ParseUint(*value, 10, 31)
 				if err != nil || id == 0 {
@@ -52,24 +61,19 @@ func (p *EditPreview) checkIDs(ids *BookIDs) error {
 		if *value == old {
 			continue
 		}
-		// Imports can carry multiple ISBNs. Never pick a winner or remove
-		// extra values just because the form has a single slot.
-		for _, item := range p.Before.Identifiers {
-			if item.Type == kind && item.Value != old {
-				return &FieldError{kind, "multiple catalog values exist. Leave this field unchanged"}
-			}
-		}
 		p.Changed = append(p.Changed, kind)
 	}
 	return nil
 }
 
-func (p EditPreview) ISBNChange() *epub.ISBNChange {
-	before, after := p.Before.Draft.IDs.ISBN, p.After.IDs.ISBN
-	if before == after {
+func (p EditPreview) ChangedISBNs() []string {
+	if p.Before.Draft.IDs.ISBN == p.After.IDs.ISBN {
 		return nil
 	}
-	return &epub.ISBNChange{Before: before, After: after}
+	if p.After.IDs.ISBN == "" {
+		return []string{}
+	}
+	return strings.Split(p.After.IDs.ISBN, "\n")
 }
 
 func (p EditPreview) saveIDs(ctx context.Context, tx *sql.Tx) error {
@@ -81,8 +85,8 @@ func (p EditPreview) saveIDs(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM identifiers WHERE book_id=? AND type=?", p.Before.ID, kind); err != nil {
 			return err
 		}
-		if *value != "" {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO identifiers(book_id,type,value) VALUES(?,?,?)", p.Before.ID, kind, *value); err != nil {
+		for _, v := range strings.Fields(*value) {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO identifiers(book_id,type,value) VALUES(?,?,?)", p.Before.ID, kind, v); err != nil {
 				return err
 			}
 		}

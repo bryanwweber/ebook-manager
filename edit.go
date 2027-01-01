@@ -142,8 +142,8 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 		}
 		review := fmt.Sprintf("%x", sha256.Sum256(data))
 		if !save {
-			if change := p.ISBNChange(); change != nil {
-				if err := source.CheckISBN(*change); err != nil {
+			if values := p.ChangedISBNs(); values != nil {
+				if err := source.CheckISBNs(values); err != nil {
 					http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 					return
 				}

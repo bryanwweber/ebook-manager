@@ -42,7 +42,6 @@ type EditableBook struct {
 	File                   File
 	SHA256                 string
 	Identifiers            []metadata.Identifier
-	MultipleISBNs          []string
 	AuthorUses, SeriesUses map[int64]int
 	Draft                  EditDraft
 }
@@ -114,6 +113,7 @@ func readEditable(ctx context.Context, tx *sql.Tx, id string) (EditableBook, err
 		return EditableBook{}, err
 	}
 
+	var isbns []string
 	rows, err = tx.QueryContext(ctx, "SELECT type,value FROM identifiers WHERE book_id=? ORDER BY type,value", id)
 	if err != nil {
 		return EditableBook{}, err
@@ -126,17 +126,13 @@ func readEditable(ctx context.Context, tx *sql.Tx, id string) (EditableBook, err
 		}
 		b.Identifiers = append(b.Identifiers, identifier)
 		if identifier.Type == "isbn" {
-			b.MultipleISBNs = append(b.MultipleISBNs, identifier.Value)
-		}
-		if v := d.IDs.field(identifier.Type); v != nil {
+			// Imported numbers can wrap across lines. The editor uses one line per ISBN.
+			isbns = append(isbns, strings.Join(strings.Fields(identifier.Value), " "))
+		} else if v := d.IDs.field(identifier.Type); v != nil {
 			*v = identifier.Value
 		}
 	}
-	if len(b.MultipleISBNs) > 1 {
-		d.IDs.ISBN = ""
-	} else {
-		b.MultipleISBNs = nil
-	}
+	d.IDs.ISBN = strings.Join(isbns, "\n")
 	return b, rows.Err()
 }
 

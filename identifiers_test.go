@@ -84,25 +84,32 @@ func TestIdentifierEditor(t *testing.T) {
 }
 
 func TestMultipleISBNs(t *testing.T) {
-	db, _, h, id := editorFixture(t, "3.0")
-	if _, err := db.Exec("INSERT INTO identifiers VALUES (?,'isbn','0306406152'),(?,'isbn','9780306406157')", id, id); err != nil {
-		t.Fatal(err)
-	}
-	page := get(h, "/manage/books/"+id)
-	for _, value := range []string{"0306406152", "9780306406157"} {
-		if !bytes.Contains(page.Body.Bytes(), []byte(value)) {
-			t.Fatal(page.Body.String())
-		}
-	}
-	form := url.Values{"revision": {"0"}, "title": {"Old"}, "sort": {"Old"}, "isbn": {"080442957X"}}
+	db, root, h, id := editorFixture(t, "3.0")
+	form := url.Values{"revision": {"0"}, "title": {"Old"}, "sort": {"Old"}, "isbn": {"9780306406157\r\n0-306-40615-2"}}
 	post := editPoster(t, h, id, form)
-	post("preview", 422)
+	if p := post("preview", 200); p.IDs.ISBN != "0306406152\n9780306406157" {
+		t.Fatal(p)
+	}
+	post("save", 204)
 	form.Del("isbn")
 	form.Set("hardcover_book", "12")
-	post("preview", 200)
+	if !post("preview", 200).CatalogOnly {
+		t.Fatal("unrelated save rewrites ISBNs")
+	}
 	post("save", 204)
 	b, err := db.Editable(t.Context(), id)
-	if err != nil || len(b.MultipleISBNs) != 2 || b.Draft.IDs.ISBN != "" {
+	if err != nil || b.Draft.IDs.ISBN != "0306406152\n9780306406157" {
 		t.Fatal(b, err)
+	}
+	form.Set("isbn", "9780306406157")
+	post("preview", 200)
+	post("save", 204)
+	data, err := root.ReadFile("one.epub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := metadata.Extract(bytes.NewReader(data), int64(len(data)), "EPUB")
+	if err != nil || len(m.Identifiers) != 2 || m.Identifiers[1].Value != "9780306406157" {
+		t.Fatal(m, err)
 	}
 }

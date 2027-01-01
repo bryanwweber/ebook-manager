@@ -28,30 +28,38 @@ func TestISBNTarget(t *testing.T) {
 		{"3.0", number + ref},
 	} {
 		p := titleFixture(t, tc.version, tc.field)
-		if err := p.setISBN(ISBNChange{old, next}); err != nil {
+		if err := p.editISBNs([]string{old, next}, true); err != nil {
 			t.Fatal(err)
 		}
 		xml, _ := p.doc.WriteToString()
-		if !strings.Contains(xml, next) || strings.Contains(xml, old) || tc.version == "3.0" && !strings.Contains(xml, ">15</p:meta>") {
+		if !strings.Contains(xml, "urn:isbn:"+next) || !strings.Contains(xml, tc.field) {
 			t.Fatal(xml)
 		}
-		if err := p.setISBN(ISBNChange{Before: next}); err != nil {
+		if err := p.editISBNs([]string{next}, true); err != nil {
 			t.Fatal(err)
 		}
 		xml, _ = p.doc.WriteToString()
-		if strings.Contains(xml, next) || strings.Contains(xml, "#n") || !strings.Contains(xml, "9780000000002") {
+		if strings.Contains(xml, old) || strings.Contains(xml, "#n") || !strings.Contains(xml, "9780000000002") {
 			t.Fatal(xml)
 		}
 	}
-	for _, fields := range []string{number + ref + ref, number + ref + `<p:link refines="#n"/>`, number + ref + `<d:identifier>urn:isbn:0306406152</d:identifier>`} {
-		p := titleFixture(t, "3.0", fields)
-		if err := p.setISBN(ISBNChange{old, next}); err == nil {
-			t.Fatal(fields)
-		}
+	p := titleFixture(t, "3.0", number+ref+`<p:link refines="#n"/>`)
+	if err := p.editISBNs([]string{next}, true); err == nil {
+		t.Fatal("removed linked ISBN")
 	}
-	p := titleFixture(t, "3.0", number+ref)
+}
+
+func TestPackageISBN(t *testing.T) {
+	const primary = `<d:identifier id="n">urn:isbn:0306406152</d:identifier>`
+	p := titleFixture(t, "3.0", primary)
 	p.doc.Root().CreateAttr("unique-identifier", "n")
-	if err := p.setISBN(ISBNChange{old, next}); err == nil {
-		t.Fatal("replaced package identifier")
+	for _, values := range [][]string{{"0306406152", "9780306406157"}, {"9780306406157"}, {}} {
+		if err := p.editISBNs(values, true); err != nil {
+			t.Fatal(err)
+		}
+		xml, _ := p.doc.WriteToString()
+		if !strings.Contains(xml, primary) || strings.Count(xml, "urn:isbn:") != 1+len(values) {
+			t.Fatal(xml)
+		}
 	}
 }

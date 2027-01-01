@@ -12,31 +12,34 @@ let updated;
 
 const authors = groupDraft("author", clearReview);
 const series = groupDraft("series", clearReview);
-const identifiers = draft.querySelectorAll("#identifiers input");
+const identifiers = draft.querySelectorAll("#identifiers input, #identifiers textarea");
 editor.hidden = false;
 updateLinks();
 
 function updateLinks() {
-  function search(selector, terms) {
-    const link = draft.querySelector(selector);
+  function search(link, terms) {
     link.hidden = !terms;
     link.textContent = terms + " ↗";
     link.href = "https://hardcover.app/search?" + new URLSearchParams({q: terms, type: "Books"});
   }
-  search("#isbn-search", draft.elements.isbn?.value.replace(/[ -]/g, "") || "");
-  search("#title-search", [draft.elements.title.value.trim(), ...authors.names()].join(" ").trim());
+  const links = draft.querySelector("#isbn-search");
+  links.replaceChildren();
+  for (const line of draft.elements.isbn.value.split("\n")) {
+    const number = line.replace(/[ -]/g, "");
+    if (!number) continue;
+    const link = document.createElement("a");
+    link.target = "_blank";
+    link.rel = "noreferrer";
+    search(link, number);
+    links.append(link);
+  }
+  search(draft.querySelector("#title-search"), [draft.elements.title.value.trim(), ...authors.names()].join(" ").trim());
   for (const kind of ["book", "edition"]) {
     const link = draft.querySelector("#check-" + kind);
     const id = draft.elements["hardcover_" + kind].value.trim();
     link.hidden = !/^\d+$/.test(id) || Number(id) < 1 || Number(id) > 2147483647;
     if (!link.hidden) link.href = "https://hardcover.app/id/" + kind + "/" + Number(id);
   }
-}
-
-// Single-line inputs strip newlines from value but retain them in
-// defaultValue. An imported, wrapped ISBN must stay omitted until edited.
-function untouchedID(input) {
-  return input.value === input.defaultValue.replace(/[\r\n]/g, "");
 }
 
 function reviewIDs(ids) {
@@ -47,7 +50,7 @@ function reviewIDs(ids) {
     if (input.defaultValue === next) continue;
     const label = document.createElement("dt");
     const location = input.name === "isbn" ? "EPUB and catalog" : "catalog only";
-    label.textContent = input.labels[0].textContent + " · " + location;
+    label.textContent = input.labels[0].firstChild.textContent + " · " + location;
     list.append(label);
     for (const [term, value] of [["Current", input.defaultValue], ["New", next]]) {
       const row = document.createElement("dd");
@@ -82,7 +85,7 @@ async function submitEdit(saving) {
   }
   const body = new URLSearchParams(new FormData(draft));
   for (const input of identifiers) {
-    if (untouchedID(input)) body.delete(input.name);
+    if (input.value === input.defaultValue) body.delete(input.name);
   }
   authors.appendTo(body);
   series.appendTo(body);
@@ -108,7 +111,7 @@ async function submitEdit(saving) {
         document.querySelector("#old-title").textContent = updated.Title;
         document.querySelector("#old-sort").textContent = updated.Sort;
         for (const input of identifiers) {
-          const untouched = untouchedID(input);
+          const untouched = input.value === input.defaultValue;
           input.defaultValue = updated.IDs[input.dataset.key];
           if (untouched) input.value = input.defaultValue;
         }

@@ -131,3 +131,4 @@ dd span { color: var(--muted) }
 
 #identifiers input { display: block; width: 100%; margin-top: .35rem; font-weight: 400 }
 #identifiers a:not([hidden]) { display: flex; align-items: center; padding: .45rem 0; overflow-wrap: anywhere }
+#id-review dd { white-space: pre-line }
