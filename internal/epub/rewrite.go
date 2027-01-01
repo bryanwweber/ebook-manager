@@ -21,6 +21,7 @@ type Edit struct {
 	Title, TitleSort string
 	Authors          []Author
 	Series           []Series
+	ISBN             *ISBNChange
 }
 
 // Archive keeps the validated package and the original XML for a single edit.
@@ -63,7 +64,7 @@ func (a *Archive) Rewrite(ctx context.Context, dst *os.File, edit Edit) (Info, e
 	if p == nil {
 		return Info{}, errors.New("EPUB edit already attempted")
 	}
-	if edit.Title == "" && edit.TitleSort == "" && edit.Authors == nil && edit.Series == nil {
+	if edit.Title == "" && edit.TitleSort == "" && edit.Authors == nil && edit.Series == nil && edit.ISBN == nil {
 		return Info{}, errors.New("empty EPUB edit")
 	}
 	info, err := dst.Stat()
@@ -91,6 +92,11 @@ func (a *Archive) Rewrite(ctx context.Context, dst *os.File, edit Edit) (Info, e
 	}
 	if edit.Series != nil {
 		if err := p.setSeries(edit.Series); err != nil {
+			return Info{}, err
+		}
+	}
+	if edit.ISBN != nil {
+		if err := p.setISBN(*edit.ISBN); err != nil {
 			return Info{}, err
 		}
 	}
