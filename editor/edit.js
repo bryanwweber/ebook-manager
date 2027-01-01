@@ -33,6 +33,12 @@ function updateLinks() {
   }
 }
 
+// Single-line inputs strip newlines from value but retain them in
+// defaultValue. An imported, wrapped ISBN must stay omitted until edited.
+function untouchedID(input) {
+  return input.value === input.defaultValue.replace(/[\r\n]/g, "");
+}
+
 function reviewIDs(ids) {
   const list = document.querySelector("#id-review");
   list.replaceChildren();
@@ -76,7 +82,7 @@ async function submitEdit(saving) {
   }
   const body = new URLSearchParams(new FormData(draft));
   for (const input of identifiers) {
-    if (input.value === input.defaultValue) body.delete(input.name);
+    if (untouchedID(input)) body.delete(input.name);
   }
   authors.appendTo(body);
   series.appendTo(body);
@@ -102,7 +108,7 @@ async function submitEdit(saving) {
         document.querySelector("#old-title").textContent = updated.Title;
         document.querySelector("#old-sort").textContent = updated.Sort;
         for (const input of identifiers) {
-          const untouched = input.value === input.defaultValue;
+          const untouched = untouchedID(input);
           input.defaultValue = updated.IDs[input.dataset.key];
           if (untouched) input.value = input.defaultValue;
         }
