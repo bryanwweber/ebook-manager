@@ -187,7 +187,9 @@ func (db *DB) PreviewEdit(ctx context.Context, id string, d EditDraft, version s
 		if ok {
 			// An imported EPUB 2 index may still have trailing zeros.
 			// Editing a different field must not trigger a series rewrite.
-			if version != "2.0" || !slices.Contains(b.Draft.Series, *s) {
+			if version != "2.0" || !slices.ContainsFunc(b.Draft.Series, func(old SeriesSelection) bool {
+				return old.Position == s.Position && old.Name == s.Name
+			}) {
 				s.Position = pos
 			}
 		} else {
@@ -226,6 +228,19 @@ func (db *DB) PreviewEdit(ctx context.Context, id string, d EditDraft, version s
 		p.Changed = append(p.Changed, "authors")
 	}
 	if !slices.Equal(b.Draft.Series, d.Series) {
+		names := make(map[string]bool)
+		keys := make(map[string]string)
+		for i, s := range d.Series {
+			if names[s.Name] {
+				return EditPreview{}, &FieldError{fmt.Sprintf("series[%d]", i), "duplicate display name"}
+			}
+			names[s.Name] = true
+			key := nameKey(s.Name)
+			if other, ok := keys[key]; ok {
+				p.Warnings = append(p.Warnings, fmt.Sprintf("Series %q and %q match in this draft. Check that they are different series.", other, s.Name))
+			}
+			keys[key] = s.Name
+		}
 		p.Changed = append(p.Changed, "series")
 	}
 	return p, nil

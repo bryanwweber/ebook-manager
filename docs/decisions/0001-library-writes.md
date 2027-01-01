@@ -26,7 +26,11 @@ control before sharing the library with other people.
 
 ### Preserve the EPUB and group identities
 
-Omitted credits preserve the list. An explicit empty list clears it.
+Omitted credits or series preserve the corresponding list. Only an
+explicit empty list clears it. Volume changes belong to this book and
+do not rename the series. Preserve EPUB 3 dotted volume text separately
+from its numeric OPDS ordering. EPUB 2 stores a separate series sort name
+only in the catalog, so changing it alone skips file replacement.
 Reuse both spellings for an existing identity. Only correct an identity
 in place if this book is its sole user. Keep the complete draft on conflict
 and require a fresh review. Never automatically retry a disconnected save.

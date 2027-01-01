@@ -17,13 +17,16 @@ import (
 
 type editReview struct {
 	Title, Sort, Version, Review string
-	Authors                      []authorCredit
+	Authors                      []groupOption
+	Series                       []membership
+	CatalogOnly                  bool
 	Warnings                     []string
 }
 
 type currentEdit struct {
 	Title, Sort, Revision string
-	Authors               []authorCredit
+	Authors               []groupOption
+	Series                []membership
 }
 
 func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
@@ -60,7 +63,7 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 			if b, ok := load(); ok {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusConflict)
-				json.NewEncoder(w).Encode(currentEdit{b.Draft.Title, b.Draft.TitleSort, strconv.FormatInt(b.Draft.Revision, 10), credits(b.Draft.Authors, b.AuthorUses)})
+				json.NewEncoder(w).Encode(currentEdit{b.Draft.Title, b.Draft.TitleSort, strconv.FormatInt(b.Draft.Revision, 10), credits(b.Draft.Authors, b.AuthorUses), memberships(b.Draft.Series, b.SeriesUses)})
 			}
 		}
 		b, ok := load()
@@ -95,6 +98,13 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 				return
 			}
 		}
+		if raw, present := r.PostForm["series"]; present {
+			d.Series, ok = readSeries(raw)
+			if !ok {
+				http.Error(w, "Invalid series list. Include a text volume or leave it blank.", http.StatusBadRequest)
+				return
+			}
+		}
 		p, err := db.PreviewEdit(ctx, id, d, source.Info().Version)
 		var field *library.FieldError
 		switch {
@@ -121,8 +131,17 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 		}
 		review := fmt.Sprintf("%x", sha256.Sum256(data))
 		if !save {
+			series, err := p.ReviewSeries(source)
+			if err != nil {
+				http.Error(w, "Cannot match the EPUB series safely to the catalog.", http.StatusUnprocessableEntity)
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(editReview{p.After.Title, p.After.TitleSort, source.Info().Version, review, credits(p.After.Authors, p.Before.AuthorUses), p.Warnings})
+			json.NewEncoder(w).Encode(editReview{
+				Title: p.After.Title, Sort: p.After.TitleSort, Version: source.Info().Version, Review: review,
+				Authors: credits(p.After.Authors, p.Before.AuthorUses), Series: memberships(series, p.Before.SeriesUses),
+				CatalogOnly: p.CatalogOnly(source.Info().Version), Warnings: p.Warnings,
+			})
 			return
 		}
 		if r.PostForm.Get("review") != review {

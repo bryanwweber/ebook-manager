@@ -31,8 +31,8 @@ var editorThemeJS []byte
 //go:embed editor/edit.js
 var editorEditJS []byte
 
-//go:embed editor/authors.js
-var editorAuthorsJS []byte
+//go:embed editor/groups.js
+var editorGroupsJS []byte
 
 type editorPage struct {
 	Query, Letter               string
@@ -49,11 +49,12 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Write(editorEditJS)
 	})
-	mux.HandleFunc("GET /manage/authors.js", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /manage/groups.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Write(editorAuthorsJS)
+		w.Write(editorGroupsJS)
 	})
-	mux.HandleFunc("GET /manage/authors", authorSuggestions(db))
+	mux.HandleFunc("GET /manage/authors", groupSuggestions(db, "authors"))
+	mux.HandleFunc("GET /manage/series", groupSuggestions(db, "series"))
 	protect := http.NewCrossOriginProtection()
 	mux.Handle("POST /manage/books/{id}/preview", protect.Handler(editHandler(db, root, false)))
 	mux.Handle("POST /manage/books/{id}/save", protect.Handler(editHandler(db, root, true)))

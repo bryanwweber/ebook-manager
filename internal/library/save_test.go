@@ -270,6 +270,53 @@ func TestSaveRefusesCollapsedLists(t *testing.T) {
 	}
 }
 
+func TestSplitSharedSeriesSort(t *testing.T) {
+	for _, version := range []string{"2.0", "3.0"} {
+		t.Run(version, func(t *testing.T) {
+			ctx := t.Context()
+			fields := `<meta name="calibre:series" content="Arc"/><meta name="calibre:series_index" content="1.10"/>`
+			if version == "3.0" {
+				fields = `<meta property="belongs-to-collection" id="s">Arc</meta>
+					<meta property="collection-type" refines="#s">series</meta>
+					<meta property="group-position" refines="#s">1.10</meta>`
+			}
+			db, root, id, src := editableArchive(t, targetPath, version, fields)
+			other := metadata.Metadata{Title: "Other", Series: []metadata.Series{{SortableName: metadata.SortableName{Name: "Arc"}}}}
+			checkSave(t, db.AddBook(ctx, other, File{Format: "PDF", Path: "other.pdf", Size: 42}, strings.Repeat("e", 64)))
+			if version == "3.0" {
+				// Older catalogs retained only the numeric value 1.1.
+				_, err := db.Exec("UPDATE book_series SET position_text=NULL")
+				checkSave(t, err)
+			}
+			old, err := root.Stat(targetPath)
+			checkSave(t, err)
+			d, _ := savedBook(t, db, root, id, version)
+			original := d.Series[0].ID
+			d.Series[0].ID = 0
+			d.Series[0].Sort = "New sort"
+			p, err := db.PreviewEdit(ctx, id, d, version)
+			checkSave(t, err)
+			source, err := epub.Open(src, src.Size())
+			checkSave(t, err)
+			review, err := p.ReviewSeries(source)
+			checkSave(t, err)
+			if review[0].Position != "1.10" || p.CatalogOnly(version) != (version == "2.0") {
+				t.Fatal(review, p)
+			}
+			checkSave(t, saveReviewed(db, ctx, root, p))
+			d, m := savedBook(t, db, root, id, version)
+			if d.Series[0].ID == original || d.Series[0].Sort != "New sort" || d.Series[0].Position != "1.10" || m.Series[0].PositionText != "1.10" {
+				t.Fatal(d, m)
+			}
+			now, err := root.Stat(targetPath)
+			checkSave(t, err)
+			if version == "2.0" && !os.SameFile(old, now) {
+				t.Fatal("catalog-only edit replaced file")
+			}
+		})
+	}
+}
+
 func TestSaveSeriesSort(t *testing.T) {
 	for _, version := range []string{"2.0", "3.0"} {
 		t.Run(version, func(t *testing.T) {

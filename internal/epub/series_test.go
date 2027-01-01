@@ -55,6 +55,7 @@ func TestRejectUnsafeSeries(t *testing.T) {
 		{"2.0", "", []Series{{Name: "A"}, {Name: "B"}}},
 		{"2.0", `<p:meta name="calibre:series" content="A" ext:key="keep"/>`, nil},
 		{"3.0", arc + `<p:link refines="#s" href="keep"/>`, nil},
+		{"3.0", arc + `<p:link refines="#s" href="keep"/>`, []Series{{Name: "The Arc", New: true}}},
 		{"3.0", arc + `<p:meta refines="#s" id="n" property="group-position">2</p:meta>`, []Series{{Name: "The Arc"}}},
 		{"3.0", arc + `<p:meta refines="#s" property="collection-type">set</p:meta>`, nil},
 		{"3.0", arc + `<p:meta refines="#s" property="group-position">1.2.3</p:meta>`, nil},

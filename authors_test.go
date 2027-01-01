@@ -25,7 +25,7 @@ func TestAuthorEditor(t *testing.T) {
 				}
 			}
 			add(1)
-			var matches []authorCredit
+			var matches []groupOption
 			result := get(h, "/manage/authors?q=hopper")
 			if err := json.Unmarshal(result.Body.Bytes(), &matches); err != nil || len(matches) != 1 || matches[0].Example != "Other" || matches[0].Count != 1 {
 				t.Fatal(result.Body.String(), err)
@@ -38,9 +38,9 @@ func TestAuthorEditor(t *testing.T) {
 			ada.Rename = true
 			ada.Name, ada.Sort = "Ada Lovelace", "Lovelace, Ada"
 			grace := matches[0]
-			newAuthor := authorCredit{ID: "0", Name: " Grace  Hopper ", Sort: "Different"}
+			newAuthor := groupOption{ID: "0", Name: " Grace  Hopper ", Sort: "Different"}
 			form := url.Values{"revision": {"0"}, "title": {"Old"}, "sort": {"Old"}}
-			post := func(action string, want int, authors ...authorCredit) editReview {
+			post := func(action string, want int, authors ...groupOption) editReview {
 				t.Helper()
 				raw, err := json.Marshal(authors)
 				if err != nil {
@@ -65,9 +65,9 @@ func TestAuthorEditor(t *testing.T) {
 				return review
 			}
 			post("preview", 400)
-			post("preview", 400, authorCredit{Name: "Missing ID"})
+			post("preview", 400, groupOption{Name: "Missing ID"})
 			post("preview", 422, grace, grace)
-			post("preview", 422, grace, authorCredit{ID: "0", Name: grace.Name})
+			post("preview", 422, grace, groupOption{ID: "0", Name: grace.Name})
 			if p := post("preview", 200, newAuthor); len(p.Warnings) != 2 {
 				t.Fatal(p)
 			}
@@ -101,8 +101,8 @@ func TestAuthorEditor(t *testing.T) {
 			post("preview", 200, order[1], order[0])
 			post("save", 204, order[1], order[0])
 			form.Set("revision", "2")
-			post("preview", 200, []authorCredit{}...)
-			post("save", 204, []authorCredit{}...)
+			post("preview", 200, []groupOption{}...)
+			post("save", 204, []groupOption{}...)
 			b, err = db.Editable(ctx, id)
 			if err != nil || len(b.Draft.Authors) != 0 {
 				t.Fatal(b, err)

@@ -15,6 +15,8 @@ import (
 // EPUB 2 can store one series and its position, but not a separate sort.
 type Series struct {
 	Name, Sort, Position, Original string
+	// New prevents a different identity from inheriting linked metadata.
+	New bool
 	// ExactPosition distinguishes a deliberate change such as 1.10 to 1.1
 	// from an unchanged position loaded from a numeric-only catalog.
 	ExactPosition bool
@@ -244,7 +246,10 @@ func (p *packageDocument) setSeries(input []Series) error {
 		}
 		seen[s.Name] = true
 		key := cmp.Or(s.Original, s.Name)
-		if key == prior {
+		if s.New {
+			key = ""
+		}
+		if key != "" && key == prior {
 			if mirror >= 0 {
 				return errSeries
 			}
