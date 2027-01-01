@@ -12,9 +12,49 @@ let updated;
 
 const authors = groupDraft("author", clearReview);
 const series = groupDraft("series", clearReview);
+const identifiers = draft.querySelectorAll("#identifiers input");
 editor.hidden = false;
+updateLinks();
+
+function updateLinks() {
+  function search(selector, terms) {
+    const link = draft.querySelector(selector);
+    link.hidden = !terms;
+    link.textContent = terms + " ↗";
+    link.href = "https://hardcover.app/search?" + new URLSearchParams({q: terms, type: "Books"});
+  }
+  search("#isbn-search", draft.elements.isbn.value.replace(/[ -]/g, ""));
+  search("#title-search", [draft.elements.title.value.trim(), ...authors.names()].join(" ").trim());
+  for (const kind of ["book", "edition"]) {
+    const link = draft.querySelector("#check-" + kind);
+    const id = draft.elements["hardcover_" + kind].value.trim();
+    link.hidden = !/^\d+$/.test(id) || Number(id) < 1 || Number(id) > 2147483647;
+    if (!link.hidden) link.href = "https://hardcover.app/id/" + kind + "/" + Number(id);
+  }
+}
+
+function reviewIDs(ids) {
+  const list = document.querySelector("#id-review");
+  list.replaceChildren();
+  for (const input of identifiers) {
+    const next = ids[input.dataset.key];
+    if (input.defaultValue === next) continue;
+    const label = document.createElement("dt");
+    const location = input.name === "isbn" ? "EPUB and catalog" : "catalog only";
+    label.textContent = input.labels[0].textContent + " · " + location;
+    list.append(label);
+    for (const [term, value] of [["Current", input.defaultValue], ["New", next]]) {
+      const row = document.createElement("dd");
+      const prefix = document.createElement("span");
+      prefix.textContent = term;
+      row.append(prefix, value || "None");
+      list.append(row);
+    }
+  }
+}
 
 function clearReview() {
+  updateLinks();
   confirmation = undefined;
   review.hidden = true;
   feedback.textContent = "";
@@ -35,6 +75,9 @@ async function submitEdit(saving) {
     updated = undefined;
   }
   const body = new URLSearchParams(new FormData(draft));
+  for (const input of identifiers) {
+    if (input.value === input.defaultValue) body.delete(input.name);
+  }
   authors.appendTo(body);
   series.appendTo(body);
   body.set("revision", draft.dataset.revision);
@@ -58,7 +101,13 @@ async function submitEdit(saving) {
         document.querySelector(".heading bdi").textContent = updated.Sort;
         document.querySelector("#old-title").textContent = updated.Title;
         document.querySelector("#old-sort").textContent = updated.Sort;
+        for (const input of identifiers) {
+          const untouched = input.value === input.defaultValue;
+          input.defaultValue = updated.IDs[input.dataset.key];
+          if (untouched) input.value = input.defaultValue;
+        }
         authors.refresh(updated.Authors);
+        updateLinks();
         series.refresh(updated.Series);
         feedback.textContent = "Review expired. Compare your draft with the current book, check shared authors and series, then review again.";
         return;
@@ -85,6 +134,7 @@ async function submitEdit(saving) {
     document.querySelector("#save-effect").textContent = result.CatalogOnly
       ? "Only the catalog changes. The EPUB file stays unchanged."
       : "Saving updates the catalog and replaces the EPUB " + result.Version + " file.";
+    reviewIDs(result.IDs);
     series.review(result.Series);
     authors.review(result.Authors);
     document.querySelector("#warnings").textContent = (result.Warnings || []).join(" ");

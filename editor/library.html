@@ -34,7 +34,7 @@
   </div>
   {{with .Book.Draft}}
   <details id="editor" hidden>
-    <summary>Edit title, authors, and series</summary>
+    <summary>Edit metadata</summary>
     <form id="draft" method="post" autocomplete="off" data-revision="{{.Revision}}">
       <fieldset>
         <label>Title<textarea name="title" required dir="auto" rows="2">
@@ -74,6 +74,20 @@
             <button type="button" class="cancel">Cancel</button>
           </fieldset>
         </section>
+        <section id="identifiers">
+          <h2>Identifiers</h2>
+          <p class="sort">Use the ISBN for this EPUB edition. Check the format before saving.</p>
+          <label>ISBN<input name="isbn" data-key="ISBN" value="{{.IDs.ISBN}}" spellcheck="false"></label>
+          <h2>Search Hardcover</h2>
+          <p class="sort">Open a new tab to search by the terms shown below.</p>
+          <a id="isbn-search" target="_blank" rel="noreferrer" hidden></a>
+          <a id="title-search" target="_blank" rel="noreferrer" hidden></a>
+          <p class="sort">Paste numeric IDs after checking the work and edition. Leave uncertain matches blank. Both IDs stay in the catalog.</p>
+          <label>Hardcover book ID<input name="hardcover_book" data-key="HardcoverBook" inputmode="numeric" value="{{.IDs.HardcoverBook}}"></label>
+          <a id="check-book" target="_blank" rel="noreferrer" hidden>Check book on Hardcover ↗</a>
+          <label>Hardcover edition ID<input name="hardcover_edition" data-key="HardcoverEdition" inputmode="numeric" value="{{.IDs.HardcoverEdition}}"></label>
+          <a id="check-edition" target="_blank" rel="noreferrer" hidden>Check edition on Hardcover ↗</a>
+        </section>
         <button id="preview">Review changes</button>
         <section id="review" hidden>
           <h2 tabindex="-1">Review changes</h2>
@@ -97,6 +111,7 @@
             <h2>Proposed series</h2>
             <ul id="new-memberships"></ul>
           </div>
+          <dl id="id-review"></dl>
           <p id="warnings"></p>
           <p><span id="save-effect"></span> There is no undo.</p>
           <button id="save" type="button">Save changes</button>
