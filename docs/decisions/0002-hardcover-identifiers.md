@@ -28,8 +28,10 @@ EPUB. A generic ebook label alone cannot establish an exact match. Leave
 the edition ID blank when uncertain. Save known values independently.
 
 Embed supported standard metadata wherever safe. Preserve the package
-unique identifier, its target and unrelated metadata. If several embedded
-identifiers make a change ambiguous, explain the conflict before saving.
+unique identifier, its target and unrelated metadata. Treat the editable
+ISBN list as supplementary. A number supplied by the package identifier
+can appear again as a supplementary ISBN. Clearing the list needs no
+record of earlier removals.
 Never add service-specific data to the EPUB. A new import from the file
 alone will therefore lack the catalog's Hardcover links.
 

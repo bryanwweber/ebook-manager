@@ -1,9 +1,9 @@
 # EPUB metadata editor roadmap
 
-**Next step — edit identifiers in the [mobile editor](../README.md#edit-epub-metadata-on-a-phone).**
-The [Hardcover plan](#hardcover-metadata) starts with manual matching.
-The operator saves IDs before the service retrieves any metadata.
-See the [identifier decision](decisions/0002-hardcover-identifiers.md).
+**Next step — retrieve manually matched Hardcover records.**
+The [mobile editor](../README.md#isbn-and-hardcover-ids) saves identifiers.
+Follow the [identifier decision](decisions/0002-hardcover-identifiers.md)
+and [stage 2](#2-retrieve-the-selected-records).
 
 ## Goals and boundaries
 
@@ -143,21 +143,19 @@ Implement these four stages in order. Follow the
 [work and edition matching rules](decisions/0002-hardcover-identifiers.md)
 and the [library write decision](decisions/0001-library-writes.md).
 
-### 1. Edit identifiers and match manually
+### 1. Edit identifiers and match manually (implemented)
 
-- Extend the existing draft, review, Save and conflict handling with exactly
-  three editable identifiers. Support ISBN, Hardcover book ID (work) and
-  Hardcover edition ID. Allow partial progress and explicit corrections
-  or removal. Preserve omitted fields and unrelated identifiers.
-- Offer a **Search Hardcover** link prefilled with the available ISBN or
-  title and author. Open separately so the phone draft survives. Verify
-  on the live site how to find and copy both IDs and document the steps.
-  Let the operator paste the IDs and check the linked records. This stage
-  needs no API token or automated lookup.
-- Validate ISBN-10 and ISBN-13 checksums and positive numeric Hardcover IDs.
-  Show where each change will be stored. Verify a provider-only save leaves
-  the EPUB byte-for-byte intact. Test safe ISBN edits in EPUB 2 and 3,
-  including a package identifier that must remain unchanged.
+The [editor](../editor/edit.js) links to Hardcover searches and numeric
+record checks. The [save path](../internal/library/identifiers.go) stores
+Hardcover IDs in SQLite and the [ISBN writer](../internal/epub/isbn.go)
+edits supplementary ISBNs one per line while preserving the package
+identifier. [HTTP tests](../identifiers_test.go)
+cover partial IDs, omitted values, corrections, removal and mixed saves.
+
+The phone checks verified the outgoing links and draft preservation.
+Hardcover's browser verification blocked live confirmation of the search
+results and ID copying. Confirm where to copy the numeric work ID on a
+real phone before relying on this workflow for the stage 2 sample.
 
 ### 2. Retrieve the selected records
 

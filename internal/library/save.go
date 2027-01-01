@@ -77,7 +77,6 @@ func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview, source
 	var temp string
 	var size int64
 	var sum [sha256.Size]byte
-	// EPUB 2 stores a separate series sort name only in the catalog.
 	if !p.CatalogOnly(version) {
 		temp = ".epub-edit-" + uuid.New().String() + ".tmp"
 		dst, err := dir.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
@@ -159,6 +158,9 @@ func (p EditPreview) commit(ctx context.Context, tx *sql.Tx) error {
 	b := p.Before
 	now := time.Now().UTC().Format("2006-01-02T15:04:05.000000Z")
 	d := p.After
+	if err := p.saveIDs(ctx, tx); err != nil {
+		return err
+	}
 	if slices.Contains(p.Changed, "authors") {
 		if err := replaceAuthors(ctx, tx, b.ID, d.Authors); err != nil {
 			return err
@@ -178,7 +180,13 @@ func (p EditPreview) commit(ctx context.Context, tx *sql.Tx) error {
 
 // CatalogOnly reports whether Save will leave the original file untouched.
 func (p EditPreview) CatalogOnly(version string) bool {
-	return slices.Equal(p.Changed, []string{"series"}) && p.seriesSortOnly(version)
+	for _, field := range p.Changed {
+		if field == "hardcover_book" || field == "hardcover_edition" || field == "series" && p.seriesSortOnly(version) {
+			continue
+		}
+		return false
+	}
+	return len(p.Changed) > 0
 }
 
 // Leave the original Calibre fields untouched even when another edit
@@ -209,7 +217,7 @@ func stageReplacement(ctx context.Context, src *epub.Archive, dst *os.File, edit
 var errIncompleteList = errors.New("cannot match all EPUB entries to catalog groups")
 
 func (p *EditPreview) epubEdit(source metadata.Metadata, version string) (epub.Edit, error) {
-	var edit epub.Edit
+	edit := epub.Edit{ISBNs: p.ChangedISBNs()}
 	before, d := p.Before.Draft, p.After
 	if slices.Contains(p.Changed, "title") || slices.Contains(p.Changed, "title_sort") {
 		edit.Title, edit.TitleSort = d.Title, d.TitleSort

@@ -43,7 +43,7 @@ then select a book to check the catalog's title, author order, series positions 
 The values come from SQLite and can reflect spelling choices made during
 import. PDF-only entries are omitted. OPDS contains no management links.
 
-With JavaScript enabled, open **Edit title, authors and series**. Clear the sort
+With JavaScript enabled, open **Edit metadata**. Clear the sort
 title to use the display title.
 
 - Use the arrows to reorder credits. **Remove** takes a credit off this book.
@@ -78,6 +78,37 @@ numbered volume. **Remove** takes the book out of that series.
 - EPUB 3 supports multiple series. Dotted volumes such as `1.1` and `1.10`
   keep their spelling. OPDS sorts by numeric value, then sort title for
   ties, with unnumbered books last.
+
+### ISBN and Hardcover IDs
+
+Enter one ISBN per line. Add a line to include another number, edit a
+line to correct it or delete a line to remove it. Spaces and hyphens are
+optional. Review shows each distinct number once. Check that each ISBN
+belongs to this ebook edition.
+
+The editor leaves the EPUB package identifier alone. If it supplied an
+ISBN, you can keep or correct the number like any other. Saving an edited
+ISBN list writes the selected numbers as supplementary identifiers.
+Review blocks removal if it would discard linked metadata.
+
+1. Under **Search Hardcover**, tap an ISBN or the displayed title and
+   authors. The link opens a new tab and sends those terms to Hardcover.
+   Changing the draft updates the links. No API token is needed.
+2. Check the work and its authors. For a [numeric Hardcover book link](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/guides/LinkingById.mdx)
+   like `/id/book/192946`, paste only `192946` into **Hardcover book ID**.
+   A name in a `/books/…` URL is a slug. It cannot identify the numeric ID.
+3. Browse the work's editions. Check language, format, publisher and ISBN.
+   For a matching edition, copy the number after `/editions/` in the
+   edition URL into **Hardcover edition ID**. A link of the form
+   `/id/edition/22212198` also gives the edition ID.
+4. Use **Check book on Hardcover** and **Check edition on Hardcover** to
+   open the pasted records. The editor checks numeric syntax only.
+   Leave any unknown ID blank. You can save one ID at a time.
+
+Clear a field to remove its value. Review shows where each change goes.
+ISBN changes update the EPUB and catalog. Hardcover IDs stay in SQLite
+and changing them alone leaves the file untouched. Back up the catalog
+to preserve those matches. The service makes no Hardcover requests.
 
 ### Review and save
 

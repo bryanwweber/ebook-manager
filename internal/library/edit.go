@@ -29,6 +29,7 @@ type SeriesSelection struct {
 }
 
 type EditDraft struct {
+	IDs              BookIDs
 	Revision         int64
 	Title, TitleSort string
 	Authors          []Selection
@@ -112,6 +113,7 @@ func readEditable(ctx context.Context, tx *sql.Tx, id string) (EditableBook, err
 		return EditableBook{}, err
 	}
 
+	var isbns []string
 	rows, err = tx.QueryContext(ctx, "SELECT type,value FROM identifiers WHERE book_id=? ORDER BY type,value", id)
 	if err != nil {
 		return EditableBook{}, err
@@ -123,7 +125,14 @@ func readEditable(ctx context.Context, tx *sql.Tx, id string) (EditableBook, err
 			return EditableBook{}, err
 		}
 		b.Identifiers = append(b.Identifiers, identifier)
+		if identifier.Type == "isbn" {
+			// Imported numbers can wrap across lines. The editor uses one line per ISBN.
+			isbns = append(isbns, strings.Join(strings.Fields(identifier.Value), " "))
+		} else if v := d.IDs.field(identifier.Type); v != nil {
+			*v = identifier.Value
+		}
 	}
+	d.IDs.ISBN = strings.Join(isbns, "\n")
 	return b, rows.Err()
 }
 
@@ -202,6 +211,9 @@ func (db *DB) PreviewEdit(ctx context.Context, id string, d EditDraft, version s
 		if version == "2.0" && s.Name != s.Sort {
 			p.Warnings = append(p.Warnings, "EPUB 2 series sort is stored only in the catalog")
 		}
+	}
+	if err := p.checkIDs(&d.IDs); err != nil {
+		return EditPreview{}, err
 	}
 	p.After = d
 	if b.Draft.Title != d.Title {

@@ -180,6 +180,7 @@ export function groupDraft(kind, clearReview) {
     return a.ID !== old.ID || a.Name !== old.Name || a.Sort !== old.Sort || a.Rename !== old.Rename || a.Position !== old.Position;
   });
   return {
+    names: () => items.map(item => item.Name),
     editing: () => !panel.hidden,
     appendTo(body) {
       if (changed()) {

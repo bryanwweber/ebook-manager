@@ -16,6 +16,7 @@ import (
 )
 
 type editReview struct {
+	IDs                          library.BookIDs
 	Title, Sort, Version, Review string
 	Authors                      []groupOption
 	Series                       []membership
@@ -24,6 +25,7 @@ type editReview struct {
 }
 
 type currentEdit struct {
+	IDs                   library.BookIDs
 	Title, Sort, Revision string
 	Authors               []groupOption
 	Series                []membership
@@ -63,7 +65,7 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 			if b, ok := load(); ok {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusConflict)
-				json.NewEncoder(w).Encode(currentEdit{b.Draft.Title, b.Draft.TitleSort, strconv.FormatInt(b.Draft.Revision, 10), credits(b.Draft.Authors, b.AuthorUses), memberships(b.Draft.Series, b.SeriesUses)})
+				json.NewEncoder(w).Encode(currentEdit{b.Draft.IDs, b.Draft.Title, b.Draft.TitleSort, strconv.FormatInt(b.Draft.Revision, 10), credits(b.Draft.Authors, b.AuthorUses), memberships(b.Draft.Series, b.SeriesUses)})
 			}
 		}
 		b, ok := load()
@@ -91,6 +93,15 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 		}
 		d := b.Draft
 		d.Title, d.TitleSort = r.PostForm.Get("title"), r.PostForm.Get("sort")
+		for key, ptr := range map[string]*string{"isbn": &d.IDs.ISBN, "hardcover_book": &d.IDs.HardcoverBook, "hardcover_edition": &d.IDs.HardcoverEdition} {
+			if values, present := r.PostForm[key]; present {
+				if len(values) != 1 {
+					http.Error(w, "Submit one value per identifier.", http.StatusBadRequest)
+					return
+				}
+				*ptr = values[0]
+			}
+		}
 		if raw, present := r.PostForm["credits"]; present {
 			d.Authors, ok = readCredits(raw)
 			if !ok {
@@ -131,6 +142,12 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 		}
 		review := fmt.Sprintf("%x", sha256.Sum256(data))
 		if !save {
+			if values := p.ChangedISBNs(); values != nil {
+				if err := source.CheckISBNs(values); err != nil {
+					http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+					return
+				}
+			}
 			series, err := p.ReviewSeries(source)
 			if err != nil {
 				http.Error(w, "Cannot match the EPUB series safely to the catalog.", http.StatusUnprocessableEntity)
@@ -138,7 +155,7 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(editReview{
-				Title: p.After.Title, Sort: p.After.TitleSort, Version: source.Info().Version, Review: review,
+				IDs: p.After.IDs, Title: p.After.Title, Sort: p.After.TitleSort, Version: source.Info().Version, Review: review,
 				Authors: credits(p.After.Authors, p.Before.AuthorUses), Series: memberships(series, p.Before.SeriesUses),
 				CatalogOnly: p.CatalogOnly(source.Info().Version), Warnings: p.Warnings,
 			})
