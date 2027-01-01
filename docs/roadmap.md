@@ -1,9 +1,9 @@
 # EPUB metadata editor roadmap
 
-**Next step — choose an external metadata provider.** The
-[mobile editor](../README.md#edit-epub-metadata-on-a-phone) saves titles,
-ordered authors, series memberships and volume text. Confirm the provider
-and permitted query data before starting external lookup.
+**Next step — edit identifiers in the [mobile editor](../README.md#edit-epub-metadata-on-a-phone).**
+The [Hardcover plan](#hardcover-metadata) starts with manual matching.
+The operator saves IDs before the service retrieves any metadata.
+See the [identifier decision](decisions/0002-hardcover-identifiers.md).
 
 ## Goals and boundaries
 
@@ -107,7 +107,7 @@ to 7,033 lines after stage 4, excluding tests and fixtures.
 Defer SQLite WAL and persistent or import-time thumbnails until measurements
 show contention or slow cover rendering on a full library page.
 
-## Series and volumes (implemented)
+## Series and volumes (implemented in [#26](https://github.com/bryanwweber/ebook-manager/pull/26))
 
 The [edit handler](../edit.go) accepts an optional series list. The
 [shared controls](../editor/groups.js) offer display and sort name matches,
@@ -137,28 +137,59 @@ preserves existing refinements by identity.
 See [save regression tests](../internal/library/save_test.go) and the
 [publication acceptance checks](decisions/0001-library-writes.md#acceptance-checks-for-the-editor).
 
-## Next milestone — external metadata lookup
+## Hardcover metadata
 
-Let the operator look up one book and select individual fields to copy into
-the draft. **Provider selection is open.** Before integrating a provider,
-confirm its coverage, terms, credentials and which query data may be sent.
-Keep credentials outside the repository and image.
+Implement these four stages in order. Follow the
+[work and edition matching rules](decisions/0002-hardcover-identifiers.md)
+and the [library write decision](decisions/0001-library-writes.md).
 
-A suggested first increment is an explicit lookup by an available book
-identifier, with title and author search as a fallback. Show the source and
-enough edition details to distinguish candidates. Preserve uncertainty when
-a provider cannot supply precise volume text or ordered credits.
+### 1. Edit identifiers and match manually
 
-### Acceptance checks
+- Extend the existing draft, review, Save and conflict handling with exactly
+  three editable identifiers. Support ISBN, Hardcover book ID (work) and
+  Hardcover edition ID. Allow partial progress and explicit corrections
+  or removal. Preserve omitted fields and unrelated identifiers.
+- Offer a **Search Hardcover** link prefilled with the available ISBN or
+  title and author. Open separately so the phone draft survives. Verify
+  on the live site how to find and copy both IDs and document the steps.
+  Let the operator paste the IDs and check the linked records. This stage
+  needs no API token or automated lookup.
+- Validate ISBN-10 and ISBN-13 checksums and positive numeric Hardcover IDs.
+  Show where each change will be stored. Verify a provider-only save leaves
+  the EPUB byte-for-byte intact. Test safe ISBN edits in EPUB 2 and 3,
+  including a package identifier that must remain unchanged.
 
-- Show multiple plausible editions without silently choosing one. Start
-  with no fields selected. Applying a selection changes only those draft
-  fields and leaves the file and catalog untouched until review and Save.
-- Use the same local group suggestions and identity checks for imported
-  values. Preserve display names and offer sort suggestions separately.
-  Never silently merge groups, reorder authors or infer a missing volume.
-- Test no matches, incomplete results, timeout and provider failure with
-  deterministic fixtures. Preserve the draft and keep manual editing usable.
+### 2. Retrieve the selected records
+
+- Enable explicit lookup only with both saved Hardcover IDs and a configured
+  credential. Require edits to those IDs to be saved first. Fetch only the
+  requested records and verify that the edition belongs to that work.
+- Show enough information to check the match, including format, language,
+  publisher and release date when available. Keep retrieval read-only.
+- Test mismatched IDs, missing records, partial responses, expired credentials,
+  throttling and timeouts with fixtures. Keep manual editing available and
+  preserve drafts. Check coverage on representative manually matched books.
+
+### 3. Compare, select and save
+
+- Show catalog values, embedded EPUB values and the Hardcover response
+  side by side or stacked on a phone. Distinguish unavailable values from
+  differences. Offer title, author credits, series, volume and verified
+  EPUB ISBN corrections. Start with no fields selected.
+- Apply only selected changes to the draft. Reuse local identity suggestions,
+  spelling checks and separate sort suggestions. Preserve author order and
+  exact volume text. Never infer a missing position or silently merge groups.
+- Use the existing review and explicit Save to commit changes. Test mixed
+  selections, stale drafts and changed IDs. Discard results for an old match.
+  Confirm that lookup and selection alone leave both file and catalog intact.
+
+### 4. Find books missing identifiers
+
+Offer a local filter on the library page for editable books missing any of
+the three IDs. Show which IDs are absent and link to the editor. Verify
+partial matches appear and completed books leave the list after Save.
+This view makes no provider requests. Library-wide inconsistency detection
+is a separate future feature outside these four stages.
 
 ## Handoff
 
