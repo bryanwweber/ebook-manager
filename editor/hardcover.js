@@ -1,5 +1,5 @@
 // Keep provider results independent of the local draft and review.
-export function hardcoverLookup(draft) {
+export function hardcoverLookup(draft, currentRevision) {
   const button = draft.querySelector("#lookup");
   if (!button) return () => {};
   const status = draft.querySelector("#lookup-status");
@@ -28,7 +28,7 @@ export function hardcoverLookup(draft) {
     try {
       const response = await fetch(location.pathname + "/hardcover", {
         method: "POST", mode: "same-origin", redirect: "error", signal: request.signal,
-        headers: {"X-Editor": "1", "X-Revision": draft.dataset.revision}
+        headers: {"X-Editor": "1", "X-Revision": currentRevision()}
       });
       if (!response.ok) {
         if (!response.headers.get("content-type")?.startsWith("text/plain")) throw Error();

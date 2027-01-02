@@ -13,7 +13,7 @@ let updated;
 
 const authors = groupDraft("author", clearReview);
 const series = groupDraft("series", clearReview);
-const resetLookup = hardcoverLookup(draft);
+const resetLookup = hardcoverLookup(draft, () => updated?.Revision ?? draft.dataset.revision);
 const identifiers = draft.querySelectorAll("#identifiers input, #identifiers textarea");
 editor.hidden = false;
 updateLinks();
@@ -83,7 +83,6 @@ async function submitEdit(saving) {
   if (updated) {
     // Only adopt the new baseline on an explicit request for another review.
     draft.dataset.revision = updated.Revision;
-    resetLookup();
     updated = undefined;
   }
   const body = new URLSearchParams(new FormData(draft));
