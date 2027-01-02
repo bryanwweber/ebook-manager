@@ -108,7 +108,32 @@ Review blocks removal if it would discard linked metadata.
 Clear a field to remove its value. Review shows where each change goes.
 ISBN changes update the EPUB and catalog. Hardcover IDs stay in SQLite
 and changing them alone leaves the file untouched. Back up the catalog
-to preserve those matches. The service makes no Hardcover requests.
+to preserve those matches.
+
+### Look up saved Hardcover IDs
+
+For this single-operator service, create a [read-only catalog token](https://hardcover.app/account/api/keys/new?scope=read%3Acatalog%3Adata).
+Check that only `read:catalog:data` is selected. Supply the token through
+the server environment as `EBOOK_HARDCOVER_TOKEN` and restart the service.
+The value can include the `Bearer` prefix. Keep it out of source control,
+the image and the browser. Replace it at expiry. Without a token you can
+still search the website and edit metadata manually.
+
+Save at least one ID, then reopen **Edit metadata** and tap **Look up saved
+IDs on Hardcover**. Save any changes to the IDs before another lookup.
+
+| Saved match | Result |
+| --- | --- |
+| Book only | Work title, credits and series when available. No edition is assumed. |
+| Edition only | Edition details and its parent work, including the book ID. |
+| Both | The same edition lookup, with a check that its parent matches your saved book ID. A mismatch blocks the result. |
+
+The server sends a single numeric ID to Hardcover per request. It never
+searches by title, author or ISBN automatically. Check the contributor
+roles, series text and edition format before using any values. A numeric
+position may have lost trailing zeros. Missing fields can reflect incomplete
+records. Lookup leaves the draft, EPUB and catalog unchanged, including
+when an edition reveals a previously unknown book ID.
 
 ### Review and save
 
@@ -382,6 +407,7 @@ memory.
 | `EBOOK_DATABASE` | `/data/library/library.db` | `data/library/library.db` |
 | `EBOOK_COVERS` | `/data/library/covers` | `data/library/covers` |
 | `EBOOK_ACTIVATION` | `/run/ebook-manager/activation` | `~/.config/ebook-manager/activation` |
+| `EBOOK_HARDCOVER_TOKEN` | unset | unset |
 | `EBOOK_POLL_SECONDS` | `5` | `5` |
 
 The service reads these settings at startup. `EBOOK_LIBRARY` holds book files,

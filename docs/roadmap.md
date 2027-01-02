@@ -1,9 +1,9 @@
 # EPUB metadata editor roadmap
 
-**Next step — retrieve manually matched Hardcover records.**
-The [mobile editor](../README.md#isbn-and-hardcover-ids) saves identifiers.
+**Next step — compare and select metadata.** The editor can
+[look up either saved Hardcover ID](../README.md#look-up-saved-hardcover-ids).
 Follow the [identifier decision](decisions/0002-hardcover-identifiers.md)
-and [stage 2](#2-retrieve-the-selected-records).
+and [stage 3](#3-compare-select-and-save).
 
 ## Goals and boundaries
 
@@ -143,7 +143,7 @@ Implement these four stages in order. Follow the
 [work and edition matching rules](decisions/0002-hardcover-identifiers.md)
 and the [library write decision](decisions/0001-library-writes.md).
 
-### 1. Edit identifiers and match manually (implemented)
+### 1. Edit identifiers and match manually (implemented in [#28](https://github.com/bryanwweber/ebook-manager/pull/28))
 
 The [editor](../editor/edit.js) links to Hardcover searches and numeric
 record checks. The [save path](../internal/library/identifiers.go) stores
@@ -152,21 +152,19 @@ edits supplementary ISBNs one per line while preserving the package
 identifier. [HTTP tests](../identifiers_test.go)
 cover partial IDs, omitted values, corrections, removal and mixed saves.
 
-The phone checks verified the outgoing links and draft preservation.
-Hardcover's browser verification blocked live confirmation of the search
-results and ID copying. Confirm where to copy the numeric work ID on a
-real phone before relying on this workflow for the stage 2 sample.
+### 2. Retrieve the selected records (implemented)
 
-### 2. Retrieve the selected records
+The [server](../hardcover.go) retrieves the saved book alone or the
+edition with its parent work. When both IDs are present it rejects
+mismatches. The [phone editor](../editor/hardcover.js) displays results
+without changing the draft and discards results when IDs change.
+[Fixtures](../hardcover_test.go) cover missing, partial, stale and
+mismatched records, token errors, throttling and timeouts.
 
-- Enable explicit lookup only with both saved Hardcover IDs and a configured
-  credential. Require edits to those IDs to be saved first. Fetch only the
-  requested records and verify that the edition belongs to that work.
-- Show enough information to check the match, including format, language,
-  publisher and release date when available. Keep retrieval read-only.
-- Test mismatched IDs, missing records, partial responses, expired credentials,
-  throttling and timeouts with fixtures. Keep manual editing available and
-  preserve drafts. Check coverage on representative manually matched books.
+The GraphQL queries were checked against the published schema. Live
+coverage on representative matched books still needs an operator token.
+An edition ID from the URL is enough to check a match even if the work ID
+is hard to find on the site.
 
 ### 3. Compare, select and save
 

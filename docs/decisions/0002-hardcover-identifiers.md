@@ -12,8 +12,8 @@ A correct work match alone cannot establish which ISBN belongs in this file.
 
 ## Matching and storage
 
-The operator chooses the work and edition on Hardcover and pastes their
-numeric IDs into the editor. Provide [stable links](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/guides/LinkingById.mdx)
+The operator matches a work, an edition or both on Hardcover and pastes
+the corresponding numeric IDs into the editor. Provide [stable links](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/guides/LinkingById.mdx)
 to check each entry. Never assume a URL slug is an ID.
 
 | Field | Meaning | Destination |
@@ -43,10 +43,14 @@ author search when the ISBN is absent or suspect. Keep local paths,
 catalog IDs and file contents private. Imports and browsing stay offline
 with respect to Hardcover.
 
-After manual matching, the operator can request a comparison. The server
-queries Hardcover by the two saved IDs only. Never fall back to an API
-search by ISBN, title or author. Reject a mismatched pair before offering
-changes. Keep a read-only catalog token in operator configuration outside
+Either saved ID enables a manual lookup. A book ID alone is useful when
+the exact edition is missing. Fetch only the work in that case. With an
+edition ID, fetch the edition and its parent work together. If both IDs
+are saved, verify the parent matches the saved book before displaying the
+result. Never fill a missing ID automatically or fall back to an API
+search by ISBN, title or author.
+
+Keep a read-only catalog token in operator configuration outside
 the repository, image and browser. Follow the [API usage and rate limits](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/Getting-Started.mdx).
 No reading history, reviews or account data are needed.
 
