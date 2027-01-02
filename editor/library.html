@@ -37,48 +37,87 @@
     <summary>Edit metadata</summary>
     <form id="draft" method="post" autocomplete="off" data-revision="{{.Revision}}">
       <fieldset>
-        <label>Title<textarea name="title" required dir="auto" rows="2">
+        {{if $.HardcoverEnabled}}
+        <section id="hardcover">
+          <button type="button" id="lookup" disabled>Look up saved IDs on Hardcover</button>
+          <p id="lookup-status" class="sort" role="status"></p>
+          <div id="lookup-results"></div>
+        </section>
+        {{else}}
+        <p class="sort">Configure a Hardcover token on the server to enable lookup.</p>
+        {{end}}
+        <div data-field="Title">
+          <div class="local">
+            <p class="origins"></p>
+            <label>Title<textarea name="title" required dir="auto" rows="2">
 {{.Title}}</textarea></label>
-        <label>Sort title<textarea name="sort" dir="auto" rows="2" aria-describedby="hint">
+          </div>
+          <div class="sources"></div>
+        </div>
+        <div data-field="TitleSort">
+          <div class="local">
+            <p class="origins"></p>
+            <label>Sort title<textarea name="sort" dir="auto" rows="2" aria-describedby="hint">
 {{.TitleSort}}</textarea></label>
-        <p id="hint" class="sort">Clear the sort title to use the display title.</p>
-        <section id="author-section">
-          <h2>Authors in credit order</h2>
-          <ol id="credits" class="selections" data-items="{{$.AuthorJSON}}"></ol>
-          <button type="button" class="add" id="add-author">Add author</button>
-          <fieldset id="person" hidden disabled>
-            <legend>Author details</legend>
-            <label>Display name<textarea class="name" id="person-name" rows="1" dir="auto"></textarea></label>
-            <p class="sort" role="status" id="match-status"></p>
-            <div class="matches" id="matches"></div>
-            <label>Sort name<textarea class="sort-name" id="person-sort" rows="1" dir="auto"></textarea></label>
-            <button type="button" id="family" hidden></button>
-            <p class="sort identity" id="identity"></p>
-            <button type="button" class="apply" id="apply-author"></button>
-            <button type="button" class="cancel" id="cancel-author">Cancel</button>
-          </fieldset>
-        </section>
-        <section id="series-section">
-          <h2>Series and volumes</h2>
-          <p class="sort">Leave the volume blank for unnumbered books. Use a period for decimals.</p>
-          <ul class="selections" id="memberships" data-items="{{$.SeriesJSON}}"></ul>
-          <button class="add" id="add-series" type="button">Add series</button>
-          <fieldset hidden disabled>
-            <legend>Series details</legend>
-            <label>Display name<textarea class="name" rows="1" dir="auto"></textarea></label>
-            <p class="sort" role="status"></p>
-            <div class="matches"></div>
-            <label>Sort name<textarea class="sort-name" rows="1" dir="auto"></textarea></label>
-            <p class="sort identity"></p>
-            <button type="button" class="apply"></button>
-            <button type="button" class="cancel">Cancel</button>
-          </fieldset>
-        </section>
+            <p id="hint" class="sort">Clear the sort title to use the display title.</p>
+          </div>
+          <div class="sources"></div>
+        </div>
+        <div data-field="Authors">
+          <div class="local">
+            <p class="origins"></p>
+            <section id="author-section">
+              <h2>Authors in credit order</h2>
+              <ol id="credits" class="selections" data-items="{{$.AuthorJSON}}"></ol>
+              <button type="button" class="add" id="add-author">Add author</button>
+              <fieldset id="person" hidden disabled>
+                <legend>Author details</legend>
+                <label>Display name<textarea class="name" id="person-name" rows="1" dir="auto"></textarea></label>
+                <p class="sort" role="status" id="match-status"></p>
+                <div class="matches" id="matches"></div>
+                <label>Sort name<textarea class="sort-name" id="person-sort" rows="1" dir="auto"></textarea></label>
+                <button type="button" id="family" hidden></button>
+                <p class="sort identity" id="identity"></p>
+                <button type="button" class="apply" id="apply-author"></button>
+                <button type="button" class="cancel" id="cancel-author">Cancel</button>
+              </fieldset>
+            </section>
+          </div>
+          <div class="sources"></div>
+        </div>
+        <div data-field="Series">
+          <div class="local">
+            <p class="origins"></p>
+            <section id="series-section">
+              <h2>Series and volumes</h2>
+              <p class="sort">Leave the volume blank for unnumbered books. Use a period for decimals.</p>
+              <ul class="selections" id="memberships" data-items="{{$.SeriesJSON}}"></ul>
+              <button class="add" id="add-series" type="button">Add series</button>
+              <fieldset hidden disabled>
+                <legend>Series details</legend>
+                <label>Display name<textarea class="name" rows="1" dir="auto"></textarea></label>
+                <p class="sort" role="status"></p>
+                <div class="matches"></div>
+                <label>Sort name<textarea class="sort-name" rows="1" dir="auto"></textarea></label>
+                <p class="sort identity"></p>
+                <button type="button" class="apply"></button>
+                <button type="button" class="cancel">Cancel</button>
+              </fieldset>
+            </section>
+          </div>
+          <div class="sources"></div>
+        </div>
         <section id="identifiers">
-          <h2>Identifiers</h2>
-          <p class="sort">Enter one ISBN per line. Check each one belongs to this EPUB edition.</p>
-          <label>ISBNs<textarea name="isbn" data-key="ISBN" rows="2" spellcheck="false">
+          <div data-field="ISBNs">
+            <div class="local">
+              <p class="origins"></p>
+              <h2>Identifiers</h2>
+              <p class="sort">Enter one ISBN per line. Check each one belongs to this EPUB edition.</p>
+              <label>ISBNs<textarea name="isbn" data-key="ISBN" rows="2" spellcheck="false">
 {{.IDs.ISBN}}</textarea></label>
+            </div>
+            <div class="sources"></div>
+          </div>
           <h2>Search Hardcover</h2>
           <p class="sort">Open a new tab to search by the terms shown below.</p>
           <div id="isbn-search"></div>
@@ -91,15 +130,6 @@
           <label>Hardcover edition ID<input name="hardcover_edition" data-key="HardcoverEdition" inputmode="numeric" value="{{.IDs.HardcoverEdition}}"></label>
           <a id="check-edition" target="_blank" rel="noreferrer" hidden>Check edition on Hardcover ↗</a>
         </section>
-        {{if $.HardcoverEnabled}}
-        <section id="hardcover">
-          <button type="button" id="lookup" disabled>Look up saved IDs on Hardcover</button>
-          <p id="lookup-status" class="sort" role="status"></p>
-          <div id="lookup-results"></div>
-        </section>
-        {{else}}
-        <p class="sort">Configure a Hardcover token on the server to enable lookup.</p>
-        {{end}}
         <button id="preview">Review changes</button>
         <section id="review" hidden>
           <h2 tabindex="-1">Review changes</h2>

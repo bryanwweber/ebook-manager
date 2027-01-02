@@ -134,14 +134,24 @@ dd span { color: var(--muted) }
 #review dd { white-space: pre-wrap }
 
 #lookup-results:not(:empty) { margin-top: .75rem; padding: .9rem; background: var(--surface); border-radius: .55rem }
-#lookup-results h3 { font-size: 1rem; margin: 0 0 .3rem; color: var(--accent) }
-#lookup-results h3:not(:first-child) { border-top: 1px solid var(--line); padding-top: .8rem; margin-top: .8rem }
 #lookup-results p { margin-top: .35rem }
-#lookup-results p:last-child { font-size: .9rem; color: var(--muted); margin-top: .8rem }
-#lookup-results p { white-space: pre-line }
-#lookup-results p span, #lookup-results .source { display: block; font-size: .85rem; font-weight: 650; color: var(--muted) }
-#lookup-results .source { margin-top: .75rem }
-#lookup-results select { width: 100%; margin-top: .45rem }
-#draft #lookup-results label { display: flex; align-items: center; gap: .65rem; min-height: 2.8rem; margin: .3rem 0; font-weight: 500 }
-#draft #lookup-results label[hidden] { display: none }
-#lookup-results input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; margin: 0; accent-color: var(--accent) }
+#draft #lookup-results button, #draft .sources button { margin-top: .4rem; padding: .55rem; overflow-wrap: anywhere }
+.origins:not(:empty), .sources h3 {
+  color: var(--accent); font-size: .85rem; font-weight: 700; margin: 0 0 .35rem;
+}
+[data-field]:has(.origins:not(:empty)) { margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--line) }
+.local, .sources { min-width: 0 }
+.sources > div { margin-top: .65rem; background: var(--surface); border-radius: .55rem; padding: .7rem }
+.sources > div > div { display: flex; gap: .65rem; align-items: center; white-space: pre-wrap }
+.sources > div > div + div { border-top: 1px solid var(--line); padding-top: .65rem; margin-top: .65rem }
+.sources > div > div > div { width: 100%; min-width: 0 }
+.sources p { color: var(--muted); font-size: .9rem; white-space: pre-wrap }
+#draft .sources > div > div > button { flex: none; width: 2.8rem; margin: 0; font-size: 1.2rem }
+.sources mark { color: inherit; background: var(--notice); font-weight: 700 }
+.sources .shorter { border-inline-end: .25rem solid var(--focus) }
+@media (min-width: 40rem) {
+  [data-field]:not([hidden]):has(.sources:not(:empty)) {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;
+  }
+  .sources > div:first-child { margin-top: 0 }
+}

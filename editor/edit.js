@@ -13,7 +13,7 @@ let updated;
 
 const authors = groupDraft("author", clearReview);
 const series = groupDraft("series", clearReview);
-const resetLookup = hardcoverLookup(draft, authors, series, clearReview, () => updated?.Revision ?? draft.dataset.revision);
+const resetLookup = hardcoverLookup(draft, authors, series, () => updated?.Revision ?? draft.dataset.revision);
 const identifiers = draft.querySelectorAll("#identifiers [data-key]");
 const editionURL = document.querySelector("#edition-url");
 const editionStatus = document.querySelector("#edition-url-status");
