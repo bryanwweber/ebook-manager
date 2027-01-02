@@ -14,7 +14,35 @@ let updated;
 const authors = groupDraft("author", clearReview);
 const series = groupDraft("series", clearReview);
 const resetLookup = hardcoverLookup(draft, authors, series, clearReview, () => updated?.Revision ?? draft.dataset.revision);
-const identifiers = draft.querySelectorAll("#identifiers input, #identifiers textarea");
+const identifiers = draft.querySelectorAll("#identifiers [data-key]");
+const editionURL = document.querySelector("#edition-url");
+const editionStatus = document.querySelector("#edition-url-status");
+const editionID = draft.elements.hardcover_edition;
+const editionHint = editionStatus.textContent;
+
+// The URL has no form name. Only the numeric ID participates in review and Save.
+editionURL.addEventListener("input", event => {
+  const value = editionURL.value.trim();
+  // Backspacing through the URL must not turn each shorter suffix into a new ID.
+  if (event.inputType?.startsWith("delete")) {
+    editionStatus.textContent = value ? "The edition ID is unchanged." : editionHint;
+    return;
+  }
+  const match = /^https:\/\/(?:www\.)?hardcover\.app\/(?:books\/[^/?#\s]+\/editions|id\/editions?)\/(\d+)\/?(?:[?#].*)?$/i.exec(value);
+  if (!match || Number(match[1]) < 1 || Number(match[1]) > 2147483647) {
+    editionStatus.textContent = value ? "Paste a Hardcover edition link. The ID is unchanged." : editionHint;
+    return;
+  }
+  editionID.value = String(Number(match[1]));
+  resetLookup();
+  editionStatus.textContent = "Filled edition ID " + editionID.value + ".";
+});
+
+function clearEditionURL() {
+  editionURL.value = "";
+  editionStatus.textContent = editionHint;
+}
+editionID.addEventListener("input", clearEditionURL);
 editor.hidden = false;
 updateLinks();
 
@@ -119,6 +147,7 @@ async function submitEdit(saving) {
           input.defaultValue = updated.IDs[input.dataset.key];
           if (untouched) input.value = input.defaultValue;
         }
+        clearEditionURL();
         resetLookup();
         authors.refresh(updated.Authors);
         updateLinks();

@@ -146,7 +146,8 @@ and the [library write decision](decisions/0001-library-writes.md).
 ### 1. Edit identifiers and match manually (implemented in [#28](https://github.com/bryanwweber/ebook-manager/pull/28))
 
 The [editor](../editor/edit.js) links to Hardcover searches and numeric
-record checks. The [save path](../internal/library/identifiers.go) stores
+record checks. Pasting a full edition URL fills the numeric ID locally.
+The [save path](../internal/library/identifiers.go) stores
 Hardcover IDs in SQLite and the [ISBN writer](../internal/epub/isbn.go)
 edits supplementary ISBNs one per line while preserving the package
 identifier. [HTTP tests](../identifiers_test.go)
@@ -166,7 +167,7 @@ coverage on representative matched books still needs an operator token.
 An edition ID from the URL is enough to check a match even if the work ID
 is hard to find on the site.
 
-### 3. Compare, select and save (implemented)
+### 3. Compare, select and save (implemented in [#30](https://github.com/bryanwweber/ebook-manager/pull/30))
 
 The [comparison](../comparison.go) reads catalog and embedded fields for
 the saved revision. The [phone editor](../editor/hardcover.js) starts
