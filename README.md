@@ -135,6 +135,34 @@ position may have lost trailing zeros. Missing fields can reflect incomplete
 records. Lookup leaves the draft, EPUB and catalog unchanged, including
 when an edition reveals a previously unknown book ID.
 
+### Compare and select metadata
+
+After lookup, compare the saved **Catalog** spelling with the embedded
+**EPUB** values and the **Hardcover** record. An unavailable source or
+missing value never clears a field. Nothing starts selected.
+
+- Choose the display title and sort title separately. Subtitles are shown
+  for reference. An edition title takes precedence over the work title.
+- For each author or series, choose whether to add it or change a specific
+  draft entry. Check contributor roles, especially when a role is missing.
+  Added authors follow the existing credits in the order displayed. Use
+  the arrows to adjust that order before review.
+- Select **Include volume** to copy a decimal position supplied as text,
+  or choose **Volume only** for an existing series. Changing a name alone
+  preserves its volume. Check numeric-only positions, ranges and compilations
+  manually before entering a volume.
+- Check the exact product independently before selecting an ISBN. An ebook
+  label alone cannot confirm the format. The editor offers checksum-valid
+  numbers for ebook candidates and keeps existing ISBNs. Delete an incorrect
+  number from the draft explicitly.
+
+Tap **Apply selected to draft**. For each selected name, use the usual
+local matches, sort suggestions and identity controls. **Cancel** skips
+that name. Check the draft, then review and save as usual. Changing a
+Hardcover ID or receiving an edit conflict clears the comparison. The
+draft keeps changes already applied. Look up the current record again
+before relying on those changes.
+
 ### Review and save
 
 Tap **Review changes** to compare the draft with the catalog. Check the

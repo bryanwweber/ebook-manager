@@ -13,7 +13,7 @@ let updated;
 
 const authors = groupDraft("author", clearReview);
 const series = groupDraft("series", clearReview);
-const resetLookup = hardcoverLookup(draft, () => updated?.Revision ?? draft.dataset.revision);
+const resetLookup = hardcoverLookup(draft, authors, series, clearReview, () => updated?.Revision ?? draft.dataset.revision);
 const identifiers = draft.querySelectorAll("#identifiers input, #identifiers textarea");
 editor.hidden = false;
 updateLinks();
@@ -71,7 +71,9 @@ function clearReview() {
   feedback.textContent = "";
   currentBook.hidden = true;
 }
-draft.addEventListener("input", clearReview);
+draft.addEventListener("input", event => {
+  if (!event.target.closest("#lookup-results")) clearReview();
+});
 draft.addEventListener("submit", event => {
   event.preventDefault();
   submitEdit(false);

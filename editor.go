@@ -65,7 +65,7 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 	mux.HandleFunc("GET /manage/authors", groupSuggestions(db, "authors"))
 	mux.HandleFunc("GET /manage/series", groupSuggestions(db, "series"))
 	protect := http.NewCrossOriginProtection()
-	mux.Handle("POST /manage/books/{id}/hardcover", protect.Handler(hardcover.handler(db)))
+	mux.Handle("POST /manage/books/{id}/hardcover", protect.Handler(hardcover.handler(db, root)))
 	mux.Handle("POST /manage/books/{id}/preview", protect.Handler(editHandler(db, root, false)))
 	mux.Handle("POST /manage/books/{id}/save", protect.Handler(editHandler(db, root, true)))
 	mux.HandleFunc("GET /manage/covers/{id}", coverHandler(db))
