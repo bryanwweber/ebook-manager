@@ -9,11 +9,17 @@ for development. Build the static service with `CGO_ENABLED=0 go build -trimpath
 Keep site-specific paths and metadata conventions in the operator's configuration.
 Keep activation and deployment credentials outside this repository and container image.
 
-Follow the roadmap links to the relevant operator documentation and
-[architecture decisions](docs/decisions/). Read the
-[library writes decision](docs/decisions/0001-library-writes.md)
-before changing imports, saves or downloads.
+## Pull request review
 
-Prefer simple solutions for one operator running one service process
-against a SQLite library of hundreds to a few thousand books, with
-occasional metadata edits.
+**Reviewer.** Before reviewing the diff, read `AGENTS.md` and the
+[roadmap](docs/roadmap.md) on the PR branch. Follow their links to the
+relevant operator documentation and [architecture decisions](docs/decisions/),
+including the [library writes decision](docs/decisions/0001-library-writes.md)
+for changes to imports, saves or downloads. Evaluate the change against
+the current milestone and the tradeoffs recorded in those documents.
+
+Assume one operator runs one service process against a
+SQLite library of hundreds to a few thousand books, with occasional
+metadata edits. Prefer simple solutions. Describe how a problem could
+arise at this scale and what the operator would lose. Avoid recommending
+extra machinery or exhaustive edge-case tests for unlikely failures.
