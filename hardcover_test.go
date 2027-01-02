@@ -85,7 +85,7 @@ func TestHardcoverFailures(t *testing.T) {
 
 func TestHardcoverHandler(t *testing.T) {
 	t.Setenv("EBOOK_HARDCOVER_TOKEN", "")
-	db, _, routes, id := editorFixture(t, "3.0")
+	db, root, routes, id := editorFixture(t, "3.0")
 	path := "/manage/books/" + id + "/hardcover"
 	post := func(h http.Handler, revision string, want int) string {
 		t.Helper()
@@ -112,7 +112,7 @@ func TestHardcoverHandler(t *testing.T) {
 		}
 		return response(200, editionFixture), nil
 	})
-	h := c.handler(db)
+	h := c.handler(db, root)
 	post(h, "0", 422)
 	if _, err := db.Exec("INSERT INTO identifiers VALUES (?,'hardcover_edition','17')", id); err != nil {
 		t.Fatal(err)
@@ -120,6 +120,9 @@ func TestHardcoverHandler(t *testing.T) {
 	post(h, "1", 409)
 	if calls != 0 {
 		t.Fatal("requested without current saved ID")
+	}
+	if _, err := db.Exec("UPDATE books SET title='Catalog spelling' WHERE id=?", id); err != nil {
+		t.Fatal(err)
 	}
 	before, err := db.Editable(t.Context(), id)
 	if err != nil {
@@ -129,9 +132,35 @@ func TestHardcoverHandler(t *testing.T) {
 	if !strings.Contains(body, "Example edition") || !strings.Contains(body, "An Example") {
 		t.Fatal(body)
 	}
+	var data struct {
+		Catalog, Embedded comparisonFields
+		CandidateISBNs    []string
+	}
+	if err := json.Unmarshal([]byte(body), &data); err != nil || data.Catalog.Title != "Catalog spelling" || data.Embedded.Title != "Old" || len(data.Embedded.Authors) != 1 || data.Embedded.Authors[0] != "Ada" || len(data.CandidateISBNs) != 1 || strings.Contains(body, "one.epub") {
+		t.Fatal(body, err)
+	}
 	after, err := db.Editable(t.Context(), id)
 	if err != nil || !reflect.DeepEqual(before, after) {
 		t.Fatal("lookup modified catalog", err)
 	}
 	post(h, "0", 409)
+}
+
+func TestEditionISBNs(t *testing.T) {
+	e := &hardcoverEdition{ISBN13: "9780306406157", ISBN10: "0306406151"}
+	for _, format := range []string{"", "Paperback", "Audio", "PDF", "EPUB", "Ebook"} {
+		e.Reading.Format = format
+		got := e.candidateISBNs()
+		if format == "EPUB" || format == "Ebook" {
+			if len(got) != 1 || got[0] != e.ISBN13 {
+				t.Fatal(format, got)
+			}
+		} else if len(got) != 0 {
+			t.Fatal(format, got)
+		}
+	}
+	e.Physical = "Hardcover"
+	if got := e.candidateISBNs(); len(got) != 0 {
+		t.Fatal(got)
+	}
 }

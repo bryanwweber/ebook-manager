@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -173,7 +174,7 @@ func (c hardcoverClient) lookup(ctx context.Context, ids library.BookIDs) (*hard
 
 // Recheck the saved revision after the network call. An editor in another
 // tab can change the match while this request is waiting for Hardcover.
-func (c hardcoverClient) handler(db *library.DB) http.HandlerFunc {
+func (c hardcoverClient) handler(db *library.DB, root *os.Root) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Editor") != "1" {
 			http.Error(w, "Use the library editor.", http.StatusForbidden)
@@ -189,23 +190,23 @@ func (c hardcoverClient) handler(db *library.DB) http.HandlerFunc {
 			http.Error(w, "Invalid book revision.", http.StatusBadRequest)
 			return
 		}
-		current := func() (library.BookIDs, bool) {
+		current := func() (library.EditableBook, bool) {
 			b, err := db.Editable(r.Context(), id)
 			if err != nil {
 				http.Error(w, "Cannot load this book.", http.StatusNotFound)
-				return library.BookIDs{}, false
+				return b, false
 			}
 			if b.Draft.Revision != revision {
 				http.Error(w, "The saved book changed. Check the current book before looking it up again.", http.StatusConflict)
-				return library.BookIDs{}, false
+				return b, false
 			}
-			return b.Draft.IDs, true
+			return b, true
 		}
-		ids, ok := current()
+		saved, ok := current()
 		if !ok {
 			return
 		}
-		book, edition, err := c.lookup(r.Context(), ids)
+		book, edition, err := c.lookup(r.Context(), saved.Draft.IDs)
 		if err != nil {
 			status := http.StatusBadGateway
 			switch err {
@@ -217,6 +218,7 @@ func (c hardcoverClient) handler(db *library.DB) http.HandlerFunc {
 			http.Error(w, err.Error(), status)
 			return
 		}
+		embedded := embeddedFields(r.Context(), db, root, saved)
 		if _, ok := current(); !ok {
 			return
 		}
@@ -225,8 +227,11 @@ func (c hardcoverClient) handler(db *library.DB) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(struct {
-			Book    *hardcoverBook
-			Edition *hardcoverEdition
-		}{book, edition})
+			Book           *hardcoverBook
+			Edition        *hardcoverEdition
+			Catalog        comparisonFields
+			Embedded       *comparisonFields
+			CandidateISBNs []string
+		}{book, edition, catalogFields(saved.Draft), embedded, edition.candidateISBNs()})
 	}
 }
