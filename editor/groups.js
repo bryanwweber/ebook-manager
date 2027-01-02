@@ -51,7 +51,7 @@ export function groupDraft(kind, clearReview) {
   const apply = panel.querySelector(".apply");
   let original = JSON.parse(list.dataset.items);
   let items = original.slice();
-  let index, timer, request;
+  let index, timer, request, suggestion;
 
   function controls(row, i) {
     if (series) {
@@ -91,22 +91,28 @@ export function groupDraft(kind, clearReview) {
   }
 
   function finish(focus) {
+    const completed = suggestion;
+    suggestion = undefined;
     clearTimeout(timer);
     request?.abort();
     panel.hidden = panel.disabled = true;
     other.hidden = list.hidden = add.hidden = preview.hidden = false;
     clearReview();
     render(list, items, series, controls);
-    (list.children[focus]?.querySelector(".change") || add).focus();
+    if (completed) completed.next();
+    else (list.children[focus]?.querySelector(".change") || add).focus();
   }
 
   function choose(item) {
-    items[index] = series ? {...item, Position: items[index]?.Position ?? ""} : item;
+    const manual = !suggestion;
+    const position = suggestion?.position ?? items[index]?.Position ?? "";
+    items[index] = series ? {...item, Position: position} : item;
     finish(index);
-    if (series) list.children[index].querySelector("input").focus();
+    if (series && manual) list.children[index].querySelector("input").focus();
   }
 
-  function open(i) {
+  function open(i, proposed) {
+    suggestion = proposed;
     clearReview();
     index = i;
     const item = items[i];
@@ -114,8 +120,8 @@ export function groupDraft(kind, clearReview) {
     const correct = linked?.Count === 1;
     other.hidden = list.hidden = add.hidden = preview.hidden = true;
     panel.hidden = panel.disabled = false;
-    name.value = item?.Name || "";
-    sort.value = item?.Sort || "";
+    name.value = proposed?.name ?? item?.Name ?? "";
+    sort.value = proposed && proposed.name !== item?.Name ? "" : item?.Sort || "";
     const identity = panel.querySelector(".identity");
     identity.textContent = correct
       ? "Only this book uses this " + kind + ". Correct the name or choose a match."
@@ -181,6 +187,13 @@ export function groupDraft(kind, clearReview) {
   });
   return {
     names: () => items.map(item => item.Name),
+    suggest(target, name, position, next) {
+      open(target ?? items.length, {name, position, next});
+    },
+    setVolume(target, position) {
+      items[target] = {...items[target], Position: position};
+      render(list, items, series, controls);
+    },
     editing: () => !panel.hidden,
     appendTo(body) {
       if (changed()) {
