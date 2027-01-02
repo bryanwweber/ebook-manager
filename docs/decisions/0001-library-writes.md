@@ -62,11 +62,12 @@ revision, file identity, selected group spellings and usage, and whether
 a new or corrected name would trigger a different duplicate warning.
 The editor keeps drafts available without polling import status.
 
-The save request reuses the inspected package fields for group matching
-and the original XML tree for targeted edits. The writer checks the
+Review and Save compare the form against both the catalog and the inspected
+package fields. Include existing discrepancies in the review even on
+unrelated edits. Apply only the planned file changes to the original XML
+tree. Preserve unmatched groups and disclose skipped corrections. The writer checks the
 source digest once. It verifies the output archive identity and payloads
-and hashes the replacement once. Import-style metadata comparisons and
-cover decoding belong in round-trip tests. This assumes the service
+and hashes the replacement once. Keep cover decoding off the save path. This assumes the service
 is the sole writer throughout publication.
 
 ### In-place replacement

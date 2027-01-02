@@ -93,7 +93,7 @@ Review blocks removal if it would discard linked metadata.
 
 1. Under **Search Hardcover**, tap an ISBN or the displayed title and
    authors. The link opens a new tab and sends those terms to Hardcover.
-   Changing the draft updates the links. No API token is needed.
+   Editing the fields updates the links. No API token is needed.
 2. Check the work and its authors. For a [numeric Hardcover book link](https://github.com/hardcoverapp/hardcover-docs/blob/main/src/content/docs/api/guides/LinkingById.mdx)
    like `/id/book/192946`, paste only `192946` into **Hardcover book ID**.
    A name in a `/books/…` URL is a slug. It cannot identify the numeric ID.
@@ -109,8 +109,8 @@ Review blocks removal if it would discard linked metadata.
 
 Clear an ID or ISBN field to remove its value. Review shows where each change goes.
 ISBN changes update the EPUB and catalog. Hardcover IDs stay in SQLite
-and changing them alone leaves the file untouched. Back up the catalog
-to preserve those matches.
+and never enter the EPUB. Check the review for other corrections even
+when saving an ID alone. Back up the catalog to preserve those matches.
 
 ### Look up saved Hardcover IDs
 
@@ -134,47 +134,47 @@ The server sends a single numeric ID to Hardcover per request. It never
 searches by title, author or ISBN automatically. Check the contributor
 roles, series text and edition format before using any values. A numeric
 position may have lost trailing zeros. Missing fields can reflect incomplete
-records. Lookup leaves the draft, EPUB and catalog unchanged, including
+records. Lookup leaves the form, EPUB and catalog unchanged, including
 when an edition reveals a previously unknown book ID.
 
 ### Compare and select metadata
 
-After lookup, compare the saved **Catalog** spelling with the embedded
-**EPUB** values and the **Hardcover** record. An unavailable source or
-missing value never clears a field. Nothing starts selected.
+After lookup, the editor groups identical sources and hides matching
+fields. **Show matching fields** reveals them. Highlighting updates as you
+type. A missing suggestion never clears a value. Changing an ID or
+receiving a conflict clears the comparison and keeps your edits.
 
-- Choose the display title and sort title separately. Subtitles are shown
-  for reference. An edition title takes precedence over the work title.
-- For each author or series, choose whether to add it or change a specific
-  draft entry. Check contributor roles, especially when a role is missing.
-  Added authors follow the existing credits in the order displayed. Use
-  the arrows to adjust that order before review.
-- Select **Include volume** to copy a decimal position supplied as text,
-  or choose **Volume only** for an existing series. Changing a name alone
-  preserves its volume. Check numeric-only positions, ranges and compilations
-  manually before entering a volume.
-- Check the exact product independently before selecting an ISBN. An ebook
-  label alone cannot confirm the format. The editor offers checksum-valid
-  numbers for ebook candidates and keeps existing ISBNs. Delete an incorrect
-  number from the draft explicitly.
-
-Tap **Apply selected to draft**. For each selected name, use the usual
-local matches, sort suggestions and identity controls. **Cancel** skips
-that name. Check the draft, then review and save as usual. Changing a
-Hardcover ID or receiving an edit conflict clears the comparison. The
-draft keeps changes already applied. Look up the current record again
-before relying on those changes.
+- Type directly or tap **←** to copy a title or sort title. The edition
+  title takes precedence over the work title. The sort suggestion copies
+  the title text. Subtitles are shown for reference.
+- For a credit or series, tap **Change** or **Add** beside a suggestion
+  to open the usual local identity controls. Check roles and credit order.
+  Use the up and down arrows to reorder authors.
+- Copy a volume separately once the series is in the form. Check numeric-only
+  positions, ranges and compilations manually before entering a volume.
+- Tap **+** to add an ISBN. Hardcover additions are limited to checksum-valid
+  ebook candidates. Check the exact product first. Delete unwanted lines
+  directly in the text box.
 
 ### Review and save
 
-Tap **Review changes** to compare the draft with the catalog. Check the
-proposed volumes and any matching-name warnings. **Save changes** updates
-the catalog and embeds supported changes in the original EPUB version.
+**Review changes** shows the current and proposed values separately for
+the catalog and EPUB. The form starts with catalog values. They also
+supply corrections for missing or different embedded metadata, even if
+you only edited an unrelated field or skipped lookup. For example, if
+the EPUB lacks a sort title, saving a Hardcover ID can also embed the
+catalog sort title. You can review and save an EPUB correction without
+changing a catalog field.
+
+Check both destinations, volumes and any warnings. The editor leaves
+unmatched lists alone when it cannot safely identify their members.
+**Save changes** writes the reviewed changes in the original EPUB version.
 The inbox copy stays untouched. Keep backups for undo.
 
-Drafts live in the open page. If an import makes a corrected author or series
-shared after review, the editor keeps your draft and asks you to review again. Choose
-an existing match or create a separate identity for this book.
+Unsaved edits live in the open page. If an import makes a corrected author
+or series shared after review, the editor keeps your edits and asks you to
+review again. Choose an existing match or create a separate identity for
+this book.
 
 If the connection drops, check the book in a new tab before retrying.
 The editor never resubmits a save automatically. If the service stopped
