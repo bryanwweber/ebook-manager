@@ -170,3 +170,63 @@ func (c hardcoverClient) lookup(ctx context.Context, ids library.BookIDs) (*hard
 	}
 	return book, edition, nil
 }
+
+// Recheck the saved revision after the network call. An editor in another
+// tab can change the match while this request is waiting for Hardcover.
+func (c hardcoverClient) handler(db *library.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Editor") != "1" {
+			http.Error(w, "Use the library editor.", http.StatusForbidden)
+			return
+		}
+		if c.token == "" {
+			http.Error(w, "Hardcover lookup is not configured.", http.StatusServiceUnavailable)
+			return
+		}
+		id := r.PathValue("id")
+		revision, err := strconv.ParseInt(r.Header.Get("X-Revision"), 10, 64)
+		if err != nil {
+			http.Error(w, "Invalid book revision.", http.StatusBadRequest)
+			return
+		}
+		current := func() (library.BookIDs, bool) {
+			b, err := db.Editable(r.Context(), id)
+			if err != nil {
+				http.Error(w, "Cannot load this book.", http.StatusNotFound)
+				return library.BookIDs{}, false
+			}
+			if b.Draft.Revision != revision {
+				http.Error(w, "The saved book changed. Check the current book before looking it up again.", http.StatusConflict)
+				return library.BookIDs{}, false
+			}
+			return b.Draft.IDs, true
+		}
+		ids, ok := current()
+		if !ok {
+			return
+		}
+		book, edition, err := c.lookup(r.Context(), ids)
+		if err != nil {
+			status := http.StatusBadGateway
+			switch err {
+			case errIDs, errPair, errMissing:
+				status = http.StatusUnprocessableEntity
+			case errTimeout:
+				status = http.StatusGatewayTimeout
+			}
+			http.Error(w, err.Error(), status)
+			return
+		}
+		if _, ok := current(); !ok {
+			return
+		}
+		if edition != nil {
+			edition.Book = nil
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(struct {
+			Book    *hardcoverBook
+			Edition *hardcoverEdition
+		}{book, edition})
+	}
+}

@@ -35,6 +35,7 @@ var editorEditJS []byte
 var editorGroupsJS []byte
 
 type editorPage struct {
+	HardcoverEnabled            bool
 	Query, Letter               string
 	Letters                     []string
 	Page, Previous, Next, Total int
@@ -43,6 +44,7 @@ type editorPage struct {
 }
 
 func editorHandler(db *library.DB, root *os.Root) http.Handler {
+	hardcover := newHardcoverClient(os.Getenv("EBOOK_HARDCOVER_TOKEN"))
 	view := template.Must(template.New("library").Parse(editorHTML))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /manage/edit.js", func(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +58,7 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 	mux.HandleFunc("GET /manage/authors", groupSuggestions(db, "authors"))
 	mux.HandleFunc("GET /manage/series", groupSuggestions(db, "series"))
 	protect := http.NewCrossOriginProtection()
+	mux.Handle("POST /manage/books/{id}/hardcover", protect.Handler(hardcover.handler(db)))
 	mux.Handle("POST /manage/books/{id}/preview", protect.Handler(editHandler(db, root, false)))
 	mux.Handle("POST /manage/books/{id}/save", protect.Handler(editHandler(db, root, true)))
 	mux.HandleFunc("GET /manage/covers/{id}", coverHandler(db))
@@ -69,6 +72,7 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 	})
 	show := func(w http.ResponseWriter, r *http.Request) {
 		data, err := loadEditorPage(db, r)
+		data.HardcoverEnabled = hardcover.token != ""
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -79,4 +81,57 @@ func TestHardcoverFailures(t *testing.T) {
 			t.Fatal(tc.status, err)
 		}
 	}
+}
+
+func TestHardcoverHandler(t *testing.T) {
+	t.Setenv("EBOOK_HARDCOVER_TOKEN", "")
+	db, _, routes, id := editorFixture(t, "3.0")
+	path := "/manage/books/" + id + "/hardcover"
+	post := func(h http.Handler, revision string, want int) string {
+		t.Helper()
+		r := httptest.NewRequest("POST", path, nil)
+		r.SetPathValue("id", id)
+		r.Header.Set("X-Editor", "1")
+		r.Header.Set("X-Revision", revision)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("got %d, want %d: %s", w.Code, want, w.Body)
+		}
+		return w.Body.String()
+	}
+	post(routes, "0", 503)
+	c := newHardcoverClient("fixture")
+	calls := 0
+	c.http.Transport = fixtureTransport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 2 {
+			if _, err := db.Exec("UPDATE books SET metadata_revision=metadata_revision+1 WHERE id=?", id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return response(200, editionFixture), nil
+	})
+	h := c.handler(db)
+	post(h, "0", 422)
+	if _, err := db.Exec("INSERT INTO identifiers VALUES (?,'hardcover_edition','17')", id); err != nil {
+		t.Fatal(err)
+	}
+	post(h, "1", 409)
+	if calls != 0 {
+		t.Fatal("requested without current saved ID")
+	}
+	before, err := db.Editable(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := post(h, "0", 200)
+	if !strings.Contains(body, "Example edition") || !strings.Contains(body, "An Example") {
+		t.Fatal(body)
+	}
+	after, err := db.Editable(t.Context(), id)
+	if err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatal("lookup modified catalog", err)
+	}
+	post(h, "0", 409)
 }
