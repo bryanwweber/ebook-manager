@@ -51,7 +51,10 @@ func (p *EditPreview) Reconcile(source *epub.Archive) error {
 		for _, a := range authors {
 			after = append(after, credit(a.Name, a.Sort))
 		}
-		if !slices.Equal(before, after) {
+		// Replacing an identity must also check whether its old XML
+		// refinements can be removed, even when every spelling matches.
+		replace := slices.ContainsFunc(authors, func(a epub.Author) bool { return a.New || a.Original != a.Name })
+		if replace || !slices.Equal(before, after) {
 			if err := source.CheckAuthors(authors); err != nil {
 				if slices.Contains(p.Changed, "authors") {
 					return err
@@ -59,7 +62,7 @@ func (p *EditPreview) Reconcile(source *epub.Archive) error {
 				p.Warnings = append(p.Warnings, "Unsupported EPUB credits will stay unchanged.")
 			} else {
 				edit.Authors = authors
-				change("Authors", strings.Join(before, "\n"), strings.Join(after, "\n"))
+				p.groupChange("Authors", before, after)
 			}
 		}
 	}
@@ -91,7 +94,8 @@ func (p *EditPreview) Reconcile(source *epub.Archive) error {
 		}
 		slices.Sort(before)
 		slices.Sort(after)
-		if !slices.Equal(before, after) {
+		replace := version == "3.0" && slices.ContainsFunc(planned.Series, func(s epub.Series) bool { return s.New || s.Original != s.Name })
+		if replace || !slices.Equal(before, after) {
 			if err := source.CheckSeries(planned.Series); err != nil {
 				if slices.Contains(p.Changed, "series") {
 					return err
@@ -99,7 +103,7 @@ func (p *EditPreview) Reconcile(source *epub.Archive) error {
 				p.Warnings = append(p.Warnings, "Unsupported EPUB series will stay unchanged.")
 			} else {
 				edit.Series = planned.Series
-				change("Series", strings.Join(before, "\n"), strings.Join(after, "\n"))
+				p.groupChange("Series", before, after)
 			}
 		}
 	}
@@ -136,4 +140,11 @@ func credit(name, sort string) string {
 		return name
 	}
 	return name + " · Sort “" + sort + "”"
+}
+
+func (p *EditPreview) groupChange(field string, before, after []string) {
+	if slices.Equal(before, after) {
+		field += " · Replace identity"
+	}
+	p.EPUBChanges = append(p.EPUBChanges, FieldChange{field, strings.Join(before, "\n"), strings.Join(after, "\n")})
 }

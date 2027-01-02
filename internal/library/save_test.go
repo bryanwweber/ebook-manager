@@ -520,3 +520,44 @@ func TestSaveRevalidatesGroupsAndFile(t *testing.T) {
 		})
 	}
 }
+
+func TestReconcileSameSpellingReplacement(t *testing.T) {
+	const names = `<dc:creator id="a">Ada</dc:creator><meta property="file-as" refines="#a">Ada</meta>
+ <meta property="belongs-to-collection" id="s">Arc</meta>
+ <meta property="collection-type" refines="#s">series</meta>
+ <meta property="file-as" refines="#s">Arc</meta><meta name="calibre:title_sort" content="Book"/>`
+	for _, field := range []string{"authors", "series"} {
+		t.Run(field, func(t *testing.T) {
+			for _, linked := range []bool{false, true} {
+				fields := names
+				if linked {
+					fields += `<meta property="alternate-script" refines="#a">Other author</meta>
+    <meta property="alternate-script" refines="#s">Other series</meta>`
+				}
+				db, root, id, src := editableArchive(t, targetPath, "3.0", fields)
+				d, _ := savedBook(t, db, root, id, "3.0")
+				if field == "authors" {
+					d.Authors[0].ID = 0
+				} else {
+					d.Series[0].ID = 0
+				}
+				p, err := db.PreviewEdit(t.Context(), id, d, "3.0")
+				checkSave(t, err)
+				source, err := epub.Open(src, src.Size())
+				checkSave(t, err)
+				err = p.Reconcile(source)
+				if linked {
+					if err == nil {
+						t.Fatal("accepted replacement with linked metadata")
+					}
+					continue
+				}
+				checkSave(t, err)
+				if len(p.EPUBChanges) != 1 || !strings.Contains(p.EPUBChanges[0].Field, "identity") {
+					t.Fatal(p.EPUBChanges)
+				}
+				checkSave(t, db.SaveEPUB(t.Context(), root, p, source))
+			}
+		})
+	}
+}
