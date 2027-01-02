@@ -21,8 +21,13 @@ const editionID = draft.elements.hardcover_edition;
 const editionHint = editionStatus.textContent;
 
 // The URL has no form name. Only the numeric ID participates in review and Save.
-editionURL.addEventListener("input", () => {
+editionURL.addEventListener("input", event => {
   const value = editionURL.value.trim();
+  // Backspacing through the URL must not turn each shorter suffix into a new ID.
+  if (event.inputType?.startsWith("delete")) {
+    editionStatus.textContent = value ? "The edition ID is unchanged." : editionHint;
+    return;
+  }
   const match = /^https:\/\/(?:www\.)?hardcover\.app\/(?:books\/[^/?#\s]+\/editions|id\/editions?)\/(\d+)\/?(?:[?#].*)?$/i.exec(value);
   if (!match || Number(match[1]) < 1 || Number(match[1]) > 2147483647) {
     editionStatus.textContent = value ? "Paste a Hardcover edition link. The ID is unchanged." : editionHint;
