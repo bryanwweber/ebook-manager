@@ -86,6 +86,8 @@
           <p class="sort">Save either ID or both after checking the match. IDs stay in the catalog.</p>
           <label>Hardcover book ID<input name="hardcover_book" data-key="HardcoverBook" inputmode="numeric" value="{{.IDs.HardcoverBook}}"></label>
           <a id="check-book" target="_blank" rel="noreferrer" hidden>Check book on Hardcover ↗</a>
+          <label>Paste Hardcover edition URL<input id="edition-url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="edition-url-status"></label>
+          <p id="edition-url-status" class="sort" role="status">Fills the edition ID below. The link stays in your browser.</p>
           <label>Hardcover edition ID<input name="hardcover_edition" data-key="HardcoverEdition" inputmode="numeric" value="{{.IDs.HardcoverEdition}}"></label>
           <a id="check-edition" target="_blank" rel="noreferrer" hidden>Check edition on Hardcover ↗</a>
         </section>

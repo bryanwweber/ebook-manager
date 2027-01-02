@@ -98,14 +98,16 @@ Review blocks removal if it would discard linked metadata.
    like `/id/book/192946`, paste only `192946` into **Hardcover book ID**.
    A name in a `/books/…` URL is a slug. It cannot identify the numeric ID.
 3. Browse the work's editions. Check language, format, publisher and ISBN.
-   For a matching edition, copy the number after `/editions/` in the
-   edition URL into **Hardcover edition ID**. A link of the form
-   `/id/edition/22212198` also gives the edition ID.
+   Copy the full edition link into **Paste Hardcover edition URL**.
+   The browser fills **Hardcover edition ID** from links ending in
+   `/books/…/editions/22212198` or `/id/edition/22212198`. Only the
+   number goes to the server. You can also enter the number directly.
+   Clearing the URL leaves the ID in place.
 4. Use **Check book on Hardcover** and **Check edition on Hardcover** to
    open the pasted records. The editor checks numeric syntax only.
    Leave any unknown ID blank. You can save one ID at a time.
 
-Clear a field to remove its value. Review shows where each change goes.
+Clear an ID or ISBN field to remove its value. Review shows where each change goes.
 ISBN changes update the EPUB and catalog. Hardcover IDs stay in SQLite
 and changing them alone leaves the file untouched. Back up the catalog
 to preserve those matches.
