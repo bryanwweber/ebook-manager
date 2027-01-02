@@ -77,7 +77,7 @@ func run(ctx context.Context, addr string) error {
 		return err
 	}
 	for _, dir := range []string{cfg.inbox, cfg.library} {
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := os.MkdirAll(dir, 0750); err != nil {
 			return err
 		}
 	}

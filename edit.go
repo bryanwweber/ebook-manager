@@ -65,7 +65,7 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 			if b, ok := load(); ok {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusConflict)
-				json.NewEncoder(w).Encode(currentEdit{b.Draft.IDs, b.Draft.Title, b.Draft.TitleSort, strconv.FormatInt(b.Draft.Revision, 10), credits(b.Draft.Authors, b.AuthorUses), memberships(b.Draft.Series, b.SeriesUses)})
+				_ = json.NewEncoder(w).Encode(currentEdit{b.Draft.IDs, b.Draft.Title, b.Draft.TitleSort, strconv.FormatInt(b.Draft.Revision, 10), credits(b.Draft.Authors, b.AuthorUses), memberships(b.Draft.Series, b.SeriesUses)})
 			}
 		}
 		b, ok := load()
@@ -154,7 +154,7 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			json.NewEncoder(w).Encode(editReview{
+			_ = json.NewEncoder(w).Encode(editReview{
 				IDs: p.After.IDs, Title: p.After.Title, Sort: p.After.TitleSort, Version: source.Info().Version, Review: review,
 				Authors: credits(p.After.Authors, p.Before.AuthorUses), Series: memberships(series, p.Before.SeriesUses),
 				CatalogOnly: p.CatalogOnly(source.Info().Version), Warnings: p.Warnings,

@@ -41,7 +41,7 @@ func (db *DB) OpenCover(ctx context.Context, id string) (*os.File, error) {
 	}
 	actual, err := f.Stat()
 	if err != nil || !os.SameFile(info, actual) {
-		f.Close()
+		_ = f.Close()
 		return nil, sql.ErrNoRows
 	}
 	return f, nil

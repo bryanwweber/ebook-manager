@@ -72,7 +72,7 @@ func (i *Import) AddBook(ctx context.Context, m metadata.Metadata, f File, diges
 		cover = "covers/" + name
 		defer func() {
 			if !committed {
-				root.Remove(name)
+				_ = root.Remove(name)
 			}
 		}()
 		if err = root.WriteFile(name, m.Cover, 0600); err != nil {

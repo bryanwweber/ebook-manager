@@ -200,7 +200,7 @@ func routes(root *os.Root, db *library.DB) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", typ)
-		w.Write(append([]byte(xml.Header), body...))
+		_, _ = w.Write(append([]byte(xml.Header), body...)) // #nosec G705 -- xml.Marshal escapes catalog text for the Atom XML response.
 	}
 	mux.HandleFunc("GET /opds", serveCatalog)
 	mux.HandleFunc("GET /opds/{kind}", serveCatalog)

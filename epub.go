@@ -33,7 +33,7 @@ func (i *inbox) importEPUB(ctx context.Context, dir *os.Root, name string, previ
 	}
 	defer os.RemoveAll(work)
 	path := filepath.Join(work, name)
-	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	out, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600) // #nosec G304 -- ReadDir supplies a single name inside a fresh private staging directory.
 	if err != nil {
 		return true, err
 	}
@@ -51,7 +51,7 @@ func (i *inbox) importEPUB(ctx context.Context, dir *os.Root, name string, previ
 	if exists, err := i.db.HasDigest(ctx, digest); err != nil || exists {
 		return true, err
 	}
-	staged, err := os.Open(path)
+	staged, err := os.Open(path) // #nosec G304 -- Reopen the file just created exclusively in private staging.
 	if err != nil {
 		return true, err
 	}

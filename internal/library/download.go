@@ -69,7 +69,7 @@ func (db *DB) OpenDownload(ctx context.Context, root *os.Root, id string) (*os.F
 	}
 	info, err := file.Stat()
 	if err != nil || !os.SameFile(original, info) || info.Size() != d.File.Size {
-		file.Close()
+		_ = file.Close()
 		return nil, Download{}, sql.ErrNoRows
 	}
 	return file, d, nil

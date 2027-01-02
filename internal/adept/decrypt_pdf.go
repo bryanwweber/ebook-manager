@@ -7,8 +7,8 @@ import (
 	"bufio"
 	"context"
 	"crypto/cipher"
-	"crypto/md5"
-	"crypto/rc4"
+	"crypto/md5" // #nosec G501 -- Legacy EBX PDF object keys require MD5.
+	"crypto/rc4" // #nosec G503 -- Existing EBX PDFs use RC4.
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -46,14 +46,14 @@ func (b *licensedBook) pdfKey(dict parser.Dict) (pdfKey, error) {
 }
 
 func (k pdfKey) objectKey(id, gen int) []byte {
-	h := md5.New()
+	h := md5.New() // #nosec G401 -- MD5 is specified by the legacy PDF object key format.
 	h.Write(k.key)
 	if k.v3 {
 		id ^= 0x3569ac
 		gen ^= 0xca96
-		h.Write([]byte{byte(id), byte(gen), byte(id >> 8), byte(gen >> 8), byte(id >> 16), 's', 'A', 'l', 'T'})
+		h.Write([]byte{byte(id), byte(gen), byte(id >> 8), byte(gen >> 8), byte(id >> 16), 's', 'A', 'l', 'T'}) // #nosec G115 -- The format intentionally selects individual low bytes of the object and generation numbers.
 	} else {
-		h.Write([]byte{byte(id), byte(id >> 8), byte(id >> 16), byte(gen), byte(gen >> 8)})
+		h.Write([]byte{byte(id), byte(id >> 8), byte(id >> 16), byte(gen), byte(gen >> 8)}) // #nosec G115 -- The PDF format uses only three object bytes and two generation bytes.
 	}
 	return h.Sum(nil)[:min(len(k.key)+5, md5.Size)]
 }
@@ -77,7 +77,7 @@ func decryptStrings(obj parser.Object, key []byte) parser.Object {
 		} else {
 			data = []byte(v.(parser.HexLiteral))
 		}
-		c, _ := rc4.NewCipher(key) // object keys are always 10 to 16 bytes
+		c, _ := rc4.NewCipher(key) // #nosec G405 -- Read existing RC4-encrypted PDF strings.
 		c.XORKeyStream(data, data)
 		return parser.HexLiteral(data)
 	}
@@ -131,11 +131,13 @@ func (p *pdfSource) writeStream(out io.Writer, pos int64, dict parser.Dict, key 
 	if !end.IsOther("endstream") {
 		return errPDF
 	}
-	c, err := rc4.NewCipher(key)
+	c, err := rc4.NewCipher(key) // #nosec G405 -- Read existing RC4-encrypted PDF streams.
 	if err != nil {
 		return err
 	}
-	io.WriteString(out, "\nstream\n")
+	if _, err := io.WriteString(out, "\nstream\n"); err != nil {
+		return err
+	}
 	r := cipher.StreamReader{S: c, R: io.NewSectionReader(p, pos, int64(n))}
 	if _, err := io.CopyN(out, r, int64(n)); err != nil {
 		return err
@@ -192,7 +194,9 @@ func (b *licensedBook) decryptPDF(ctx context.Context, in io.ReaderAt, size int6
 	}
 
 	w := &pdfWriter{buf: bufio.NewWriter(dest)}
-	w.WriteString("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+	if _, err := w.WriteString("%PDF-1.7\n%\xe2\xe3\xcf\xd3\n"); err != nil {
+		return err
+	}
 	refs := make([]xrefEntry, len(p.refs)+1)
 	for id, ref := range p.refs {
 		if err := ctx.Err(); err != nil {
@@ -224,7 +228,9 @@ func (b *licensedBook) decryptPDF(ctx context.Context, in io.ReaderAt, size int6
 				return err
 			}
 		}
-		w.WriteString("\nendobj\n")
+		if _, err := w.WriteString("\nendobj\n"); err != nil {
+			return err
+		}
 	}
 	return w.finish(tr, refs)
 }
@@ -249,10 +255,15 @@ func (w *pdfWriter) finish(tr parser.Dict, refs []xrefEntry) error {
 	fmt.Fprintf(w, "%d 0 obj\n%s\nstream\n", id, dict.Write(nil, 0))
 	var row [11]byte
 	for _, ref := range refs {
+		if ref.kind < 0 || ref.kind > 2 || ref.gen < 0 || ref.gen > 65535 {
+			return errPDF
+		}
 		row[0] = byte(ref.kind)
 		binary.BigEndian.PutUint64(row[1:], uint64(ref.offset))
 		binary.BigEndian.PutUint16(row[9:], uint16(ref.gen))
-		w.Write(row[:])
+		if _, err := w.Write(row[:]); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintf(w, "\nendstream\nendobj\nstartxref\n%d\n%%%%EOF\n", start)
 	return w.buf.Flush()

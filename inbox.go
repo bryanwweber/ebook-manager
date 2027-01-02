@@ -126,7 +126,7 @@ func (i *inbox) importBook(ctx context.Context, ticket string, data []byte) erro
 	dest := filepath.Join(i.cfg.library, fmt.Sprintf("%x", sha256.Sum256(data)))
 	// The single watcher can skip fulfillment based on the receipt directory
 	// alone. Only inspect its contents while holding the writer.
-	if _, err := os.Lstat(dest); err == nil {
+	if _, err := os.Lstat(dest); err == nil { // #nosec G703 -- Only a hex SHA-256 digest is appended to the configured library.
 		return i.publishTicket(ctx, ticket, dest, "")
 	} else if !os.IsNotExist(err) {
 		return err
@@ -175,7 +175,7 @@ func (i *inbox) publishTicket(ctx context.Context, ticket, dest, work string) er
 		return err
 	}
 	defer imp.Close()
-	if info, err := os.Lstat(dest); err == nil {
+	if info, err := os.Lstat(dest); err == nil { // #nosec G703 -- Receipt names are hex digests. Lstat rejects symlinks below.
 		if !info.IsDir() {
 			return errors.New("import destination is occupied")
 		}
@@ -199,7 +199,7 @@ func (i *inbox) publishTicket(ctx context.Context, ticket, dest, work string) er
 		return errors.New("expected a nonempty EPUB or PDF")
 	}
 	// Rename on the same filesystem publishes the book and its receipt together.
-	if err = os.Rename(work, dest); err != nil {
+	if err = os.Rename(work, dest); err != nil { // #nosec G703 -- Publish private staging under the hex ticket digest.
 		return err
 	}
 	if err := i.register(ctx, imp, dest); err != nil {
@@ -227,7 +227,7 @@ func (i *inbox) register(ctx context.Context, imp *library.Import, dest string) 
 	if exists, err := i.db.HasFile(ctx, relative); err != nil || exists {
 		return err
 	}
-	f, err := os.Open(filepath.Join(dest, name))
+	f, err := os.Open(filepath.Join(dest, name)) // #nosec G304 G703 -- A regular ReadDir entry inside the checked digest directory.
 	if err != nil {
 		return err
 	}

@@ -14,6 +14,7 @@ import (
 )
 
 const MaxSize = 512 << 20
+const MaxExpandedSize = 1 << 30
 
 var (
 	errInvalidEPUB   = errors.New("invalid or corrupt EPUB")
@@ -56,10 +57,10 @@ func validPayload(f *zip.File) bool {
 	// without hashing ordinary files twice.
 	if f.CRC32 == 0 && f.UncompressedSize64 != 0 {
 		sum := crc32.NewIEEE()
-		_, err := io.Copy(sum, in)
+		_, err := io.Copy(sum, in) // #nosec G110 -- checkStructure caps total size at 1 GiB and archive/zip enforces each size.
 		return err == nil && sum.Sum32() == 0
 	}
-	_, err = io.Copy(io.Discard, in)
+	_, err = io.Copy(io.Discard, in) // #nosec G110 -- Same archive and entry limits as the zero-CRC path.
 	return err == nil
 }
 
@@ -70,7 +71,7 @@ func checkStructure(z *zip.Reader) ([]Field, error) {
 		return nil, errors.New("too many EPUB entries")
 	}
 	files := make(map[string]*zip.File, len(z.File))
-	remaining := uint64(1 << 30)
+	remaining := uint64(MaxExpandedSize)
 	for _, f := range z.File {
 		if f.Flags&1 != 0 || f.Name == "META-INF/license.lcpl" || f.Name == "META-INF/rights.xml" {
 			return nil, errProtectedEPUB

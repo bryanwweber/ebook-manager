@@ -30,7 +30,7 @@ func coverHandler(db *library.DB) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Cache-Control", "private, max-age=3600")
-		w.Write(thumb)
+		_, _ = w.Write(thumb) // #nosec G705 -- png.Encode generates the entire image/png response.
 	}
 }
 

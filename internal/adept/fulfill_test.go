@@ -230,3 +230,28 @@ func TestInvalidInput(t *testing.T) {
 		t.Fatal("accepted malformed archive")
 	}
 }
+
+func TestWireFieldLength(t *testing.T) {
+	root := document("fulfill")
+	node := add(root, "child", strings.Repeat("x", 65536))
+	node.CreateAttr("value", strings.Repeat("x", 65535))
+	if err := hashNode(sha1.New(), root); err != nil {
+		t.Fatal(err)
+	}
+	node.CreateAttr("value", strings.Repeat("é", 32768))
+	if err := hashNode(sha1.New(), root); err == nil {
+		t.Fatal("accepted an attribute longer than its two-byte length field")
+	}
+}
+
+func TestExpandedResourceBudget(t *testing.T) {
+	remaining := int64(5)
+	for _, data := range []string{"abc", "de"} {
+		if _, err := copyExpanded(io.Discard, strings.NewReader(data), &remaining); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := copyExpanded(io.Discard, strings.NewReader("more"), &remaining); err != ErrProcessing || n != 1 {
+		t.Fatalf("over budget: copied %d, error %v", n, err)
+	}
+}
