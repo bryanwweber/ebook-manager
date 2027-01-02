@@ -1,9 +1,9 @@
 # EPUB metadata editor roadmap
 
-**Next step — compare and select metadata.** The editor can
-[look up either saved Hardcover ID](../README.md#look-up-saved-hardcover-ids).
+**Next step — find books missing identifiers.** The mobile editor now
+[compares saved and embedded metadata with Hardcover](../README.md#compare-and-select-metadata).
 Follow the [identifier decision](decisions/0002-hardcover-identifiers.md)
-and [stage 3](#3-compare-select-and-save).
+and [stage 4](#4-find-books-missing-identifiers).
 
 ## Goals and boundaries
 
@@ -152,7 +152,7 @@ edits supplementary ISBNs one per line while preserving the package
 identifier. [HTTP tests](../identifiers_test.go)
 cover partial IDs, omitted values, corrections, removal and mixed saves.
 
-### 2. Retrieve the selected records (implemented)
+### 2. Retrieve the selected records (implemented in [#29](https://github.com/bryanwweber/ebook-manager/pull/29))
 
 The [server](../hardcover.go) retrieves the saved book alone or the
 edition with its parent work. When both IDs are present it rejects
@@ -166,18 +166,20 @@ coverage on representative matched books still needs an operator token.
 An edition ID from the URL is enough to check a match even if the work ID
 is hard to find on the site.
 
-### 3. Compare, select and save
+### 3. Compare, select and save (implemented)
 
-- Show catalog values, embedded EPUB values and the Hardcover response
-  side by side or stacked on a phone. Distinguish unavailable values from
-  differences. Offer title, author credits, series, volume and verified
-  EPUB ISBN corrections. Start with no fields selected.
-- Apply only selected changes to the draft. Reuse local identity suggestions,
-  spelling checks and separate sort suggestions. Preserve author order and
-  exact volume text. Never infer a missing position or silently merge groups.
-- Use the existing review and explicit Save to commit changes. Test mixed
-  selections, stale drafts and changed IDs. Discard results for an old match.
-  Confirm that lookup and selection alone leave both file and catalog intact.
+The [comparison](../comparison.go) reads catalog and embedded fields for
+the saved revision. The [phone editor](../editor/hardcover.js) starts
+with no changes selected. Explicit choices can update the title, sort
+title, author credits, series, exact volume text and verified EPUB ISBNs.
+[Group controls](../editor/groups.js) confirm each identity and preserve
+credit order. Application changes the draft only. The existing review,
+conflict checks and explicit Save still govern publication.
+
+[Tests](../hardcover_test.go) cover differing spellings, ISBN eligibility
+and stale lookups. Exercise mixed selections on phones, check another tab
+before Save and reopen the book after saving. Verify that changing the
+match discards the result without discarding manual edits.
 
 ### 4. Find books missing identifiers
 
