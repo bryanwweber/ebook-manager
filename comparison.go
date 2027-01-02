@@ -13,10 +13,10 @@ import (
 // Compare saved spellings independently of the unsaved form. Expose only
 // editable metadata, never file paths, unrelated identifiers or cover data.
 type comparisonFields struct {
-	Title   string
-	Authors []string
-	Series  []string
-	ISBNs   []string
+	Title, TitleSort string
+	Authors          []string
+	Series           []string
+	ISBNs            []string
 }
 
 func seriesLabel(name, position string) string {
@@ -27,7 +27,7 @@ func seriesLabel(name, position string) string {
 }
 
 func catalogFields(d library.EditDraft) comparisonFields {
-	values := comparisonFields{Title: d.Title}
+	values := comparisonFields{Title: d.Title, TitleSort: d.TitleSort}
 	for _, a := range d.Authors {
 		values.Authors = append(values.Authors, a.Name)
 	}
@@ -54,7 +54,7 @@ func embeddedFields(ctx context.Context, db *library.DB, root *os.Root, b librar
 		return nil
 	}
 	m := metadata.EPUBFields(archive.Fields())
-	values := comparisonFields{Title: m.Title}
+	values := comparisonFields{Title: m.Title, TitleSort: m.TitleSort}
 	for _, a := range m.Authors {
 		values.Authors = append(values.Authors, a.Name)
 	}

@@ -66,7 +66,7 @@ function showMatch(results, match, draft, authors, series, clearReview, render) 
     results.append(element);
     return element;
   }
-  function compare(key, heading) {
+  function compare(key, heading, source = "Hardcover") {
     line("h3", heading);
     const display = value => Array.isArray(value) ? value.join("\n") : value;
     for (const [label, data] of [["Catalog", catalog], ["EPUB", embedded]]) {
@@ -75,7 +75,7 @@ function showMatch(results, match, draft, authors, series, clearReview, render) 
       source.textContent = label;
       row.append(source, data ? display(data[key]) || "None" : "Unavailable");
     }
-    line("p", "Hardcover").className = "source";
+    line("p", source).className = "source";
   }
   function option(text) {
     const label = line("label", text);
@@ -92,12 +92,19 @@ function showMatch(results, match, draft, authors, series, clearReview, render) 
   }
   line("p", "Choose changes for your draft. Check each selected name against local matches before review.");
   compare("Title", "Title");
-  const title = (edition?.Title || book.Title || "").trim();
-  const useTitle = title ? option("Use “" + title + "”") : null;
-  if (!title) line("p", "Unavailable");
-  if (edition && book.Title && book.Title !== title) line("p", "Work title · " + book.Title);
-  if (edition?.Subtitle || book.Subtitle) line("p", "Subtitle · " + (edition?.Subtitle || book.Subtitle));
+  const editionTitle = edition?.Title.trim();
+  const title = editionTitle || book.Title.trim();
+  const source = editionTitle ? "edition" : "work";
+  if (edition) {
+    line("p", "Edition title · " + (editionTitle || "Unavailable"));
+    if (edition.Subtitle || book.Subtitle) line("p", "Edition subtitle · " + (edition.Subtitle || "Unavailable"));
+  }
+  if (!editionTitle || book.Title !== editionTitle) line("p", "Work title · " + (book.Title || "Unavailable"));
+  if (book.Subtitle) line("p", "Work subtitle · " + book.Subtitle);
+  const useTitle = title ? option("Use " + source + " title “" + title + "”") : null;
+  compare("TitleSort", "Sort title", "Suggested from the " + source + " title");
   const useSort = title ? option("Use “" + title + "” for sort title") : null;
+  if (!title) line("p", "Unavailable");
 
   const proposals = [];
   function propose(group, name, position) {

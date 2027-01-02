@@ -121,7 +121,8 @@ export function groupDraft(kind, clearReview) {
     other.hidden = list.hidden = add.hidden = preview.hidden = true;
     panel.hidden = panel.disabled = false;
     name.value = proposed?.name ?? item?.Name ?? "";
-    sort.value = proposed && proposed.name !== item?.Name ? "" : item?.Sort || "";
+    // Keep a distinct filing spelling when correcting a display name.
+    sort.value = proposed && item?.Sort === item?.Name ? "" : item?.Sort || "";
     const identity = panel.querySelector(".identity");
     identity.textContent = correct
       ? "Only this book uses this " + kind + ". Correct the name or choose a match."

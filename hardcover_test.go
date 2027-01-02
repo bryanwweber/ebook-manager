@@ -121,7 +121,7 @@ func TestHardcoverHandler(t *testing.T) {
 	if calls != 0 {
 		t.Fatal("requested without current saved ID")
 	}
-	if _, err := db.Exec("UPDATE books SET title='Catalog spelling' WHERE id=?", id); err != nil {
+	if _, err := db.Exec("UPDATE books SET title='Catalog spelling',title_sort='Filing order' WHERE id=?", id); err != nil {
 		t.Fatal(err)
 	}
 	before, err := db.Editable(t.Context(), id)
@@ -136,7 +136,7 @@ func TestHardcoverHandler(t *testing.T) {
 		Catalog, Embedded comparisonFields
 		CandidateISBNs    []string
 	}
-	if err := json.Unmarshal([]byte(body), &data); err != nil || data.Catalog.Title != "Catalog spelling" || data.Embedded.Title != "Old" || len(data.Embedded.Authors) != 1 || data.Embedded.Authors[0] != "Ada" || len(data.CandidateISBNs) != 1 || strings.Contains(body, "one.epub") {
+	if err := json.Unmarshal([]byte(body), &data); err != nil || data.Catalog.Title != "Catalog spelling" || data.Catalog.TitleSort != "Filing order" || data.Embedded.TitleSort != "" || data.Embedded.Title != "Old" || len(data.Embedded.Authors) != 1 || data.Embedded.Authors[0] != "Ada" || len(data.CandidateISBNs) != 1 || strings.Contains(body, "one.epub") {
 		t.Fatal(body, err)
 	}
 	after, err := db.Editable(t.Context(), id)
