@@ -31,6 +31,9 @@ var editorThemeJS []byte
 //go:embed editor/edit.js
 var editorEditJS []byte
 
+//go:embed editor/hardcover.js
+var editorHardcoverJS []byte
+
 //go:embed editor/groups.js
 var editorGroupsJS []byte
 
@@ -50,6 +53,10 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 	mux.HandleFunc("GET /manage/edit.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Write(editorEditJS)
+	})
+	mux.HandleFunc("GET /manage/hardcover.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Write(editorHardcoverJS)
 	})
 	mux.HandleFunc("GET /manage/groups.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")

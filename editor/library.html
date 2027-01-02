@@ -83,12 +83,21 @@
           <p class="sort">Open a new tab to search by the terms shown below.</p>
           <div id="isbn-search"></div>
           <a id="title-search" target="_blank" rel="noreferrer" hidden></a>
-          <p class="sort">Paste numeric IDs after checking the work and edition. Leave uncertain matches blank. Both IDs stay in the catalog.</p>
+          <p class="sort">Save either ID or both after checking the match. IDs stay in the catalog.</p>
           <label>Hardcover book ID<input name="hardcover_book" data-key="HardcoverBook" inputmode="numeric" value="{{.IDs.HardcoverBook}}"></label>
           <a id="check-book" target="_blank" rel="noreferrer" hidden>Check book on Hardcover ↗</a>
           <label>Hardcover edition ID<input name="hardcover_edition" data-key="HardcoverEdition" inputmode="numeric" value="{{.IDs.HardcoverEdition}}"></label>
           <a id="check-edition" target="_blank" rel="noreferrer" hidden>Check edition on Hardcover ↗</a>
         </section>
+        {{if $.HardcoverEnabled}}
+        <section id="hardcover">
+          <button type="button" id="lookup" disabled>Look up saved IDs on Hardcover</button>
+          <p id="lookup-status" class="sort" role="status"></p>
+          <div id="lookup-results"></div>
+        </section>
+        {{else}}
+        <p class="sort">Configure a Hardcover token on the server to enable lookup.</p>
+        {{end}}
         <button id="preview">Review changes</button>
         <section id="review" hidden>
           <h2 tabindex="-1">Review changes</h2>

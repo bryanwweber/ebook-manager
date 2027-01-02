@@ -39,7 +39,7 @@ type hardcoverBook struct {
 	Series          []struct {
 		Series      struct{ Name string }
 		Details     string
-		Position    json.Number
+		Position    *json.Number
 		Compilation bool
 	} `json:"book_series"`
 }
