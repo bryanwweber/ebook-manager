@@ -21,6 +21,8 @@ type editReview struct {
 	Authors                      []groupOption
 	Series                       []membership
 	CatalogOnly                  bool
+	EPUBChanges                  []library.FieldChange
+	Changed                      []string
 	Warnings                     []string
 }
 
@@ -128,7 +130,12 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 		case err != nil:
 			http.Error(w, "Cannot review this edit.", http.StatusInternalServerError)
 			return
-		case len(p.Changed) == 0:
+		}
+		if err := p.Reconcile(source); err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return
+		}
+		if len(p.Changed) == 0 && len(p.EPUBChanges) == 0 {
 			http.Error(w, "No changes to review.", http.StatusUnprocessableEntity)
 			return
 		}
@@ -142,22 +149,11 @@ func editHandler(db *library.DB, root *os.Root, save bool) http.HandlerFunc {
 		}
 		review := fmt.Sprintf("%x", sha256.Sum256(data))
 		if !save {
-			if values := p.ChangedISBNs(); values != nil {
-				if err := source.CheckISBNs(values); err != nil {
-					http.Error(w, err.Error(), http.StatusUnprocessableEntity)
-					return
-				}
-			}
-			series, err := p.ReviewSeries(source)
-			if err != nil {
-				http.Error(w, "Cannot match the EPUB series safely to the catalog.", http.StatusUnprocessableEntity)
-				return
-			}
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(editReview{
 				IDs: p.After.IDs, Title: p.After.Title, Sort: p.After.TitleSort, Version: source.Info().Version, Review: review,
-				Authors: credits(p.After.Authors, p.Before.AuthorUses), Series: memberships(series, p.Before.SeriesUses),
-				CatalogOnly: p.CatalogOnly(source.Info().Version), Warnings: p.Warnings,
+				Authors: credits(p.After.Authors, p.Before.AuthorUses), Series: memberships(p.After.Series, p.Before.SeriesUses),
+				CatalogOnly: len(p.EPUBChanges) == 0, EPUBChanges: p.EPUBChanges, Changed: p.Changed, Warnings: p.Warnings,
 			})
 			return
 		}

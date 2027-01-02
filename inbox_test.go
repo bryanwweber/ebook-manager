@@ -267,7 +267,9 @@ func TestSaveDuringFulfillment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = db.SaveEPUB(ctx, root, preview, source)
+	if err = preview.Reconcile(source); err == nil {
+		err = db.SaveEPUB(ctx, root, preview, source)
+	}
 	close(release)
 	if importErr := <-done; importErr != nil || err != nil {
 		t.Fatalf("save: %v, import: %v", err, importErr)

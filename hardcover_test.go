@@ -85,7 +85,7 @@ func TestHardcoverFailures(t *testing.T) {
 
 func TestHardcoverHandler(t *testing.T) {
 	t.Setenv("EBOOK_HARDCOVER_TOKEN", "")
-	db, root, routes, id := editorFixture(t, "3.0")
+	db, root, routes, id := editorWithMetadata(t, "3.0", "")
 	path := "/manage/books/" + id + "/hardcover"
 	post := func(h http.Handler, revision string, want int) string {
 		t.Helper()

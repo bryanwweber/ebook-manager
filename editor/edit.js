@@ -72,17 +72,12 @@ function updateLinks() {
   }
 }
 
-function reviewIDs(ids) {
-  const list = document.querySelector("#id-review");
-  list.replaceChildren();
-  for (const input of identifiers) {
-    const next = ids[input.dataset.key];
-    if (input.defaultValue === next) continue;
+function showChanges(result) {
+  function rows(list, field, before, after) {
     const label = document.createElement("dt");
-    const location = input.name === "isbn" ? "EPUB and catalog" : "catalog only";
-    label.textContent = input.labels[0].firstChild.textContent + " · " + location;
+    label.textContent = field;
     list.append(label);
-    for (const [term, value] of [["Current", input.defaultValue], ["New", next]]) {
+    for (const [term, value] of [["Current", before], ["New", after]]) {
       const row = document.createElement("dd");
       const prefix = document.createElement("span");
       prefix.textContent = term;
@@ -90,6 +85,25 @@ function reviewIDs(ids) {
       list.append(row);
     }
   }
+
+  const catalog = document.querySelector("#catalog-review");
+  const epub = document.querySelector("#epub-review");
+  catalog.replaceChildren();
+  epub.replaceChildren();
+  document.querySelector("#catalog-effect").textContent = result.Changed?.length
+    ? "Catalog changes" : "Catalog metadata unchanged";
+  document.querySelector("#save-effect").textContent = result.CatalogOnly
+    ? "EPUB unchanged" : "EPUB " + result.Version + " changes";
+  for (const [input, label, next] of [
+    [draft.elements.title, "Title", result.Title],
+    [draft.elements.sort, "Sort title", result.Sort],
+    ...Array.from(identifiers, input => [input, input.labels[0].firstChild.textContent, result.IDs[input.dataset.key]])
+  ]) {
+    if (input.defaultValue !== next) rows(catalog, label, input.defaultValue, next);
+  }
+  series.review(result.Series, result.Changed?.includes("series"));
+  authors.review(result.Authors, result.Changed?.includes("authors"));
+  for (const change of result.EPUBChanges || []) rows(epub, change.Field, change.Before, change.After);
 }
 
 function clearReview() {
@@ -140,8 +154,8 @@ async function submitEdit(saving) {
         back.href = library;
         document.querySelector("h1").textContent = updated.Title;
         document.querySelector(".heading bdi").textContent = updated.Sort;
-        document.querySelector("#old-title").textContent = updated.Title;
-        document.querySelector("#old-sort").textContent = updated.Sort;
+        draft.elements.title.defaultValue = updated.Title;
+        draft.elements.sort.defaultValue = updated.Sort;
         for (const input of identifiers) {
           const untouched = input.value === input.defaultValue;
           input.defaultValue = updated.IDs[input.dataset.key];
@@ -152,7 +166,7 @@ async function submitEdit(saving) {
         authors.refresh(updated.Authors);
         updateLinks();
         series.refresh(updated.Series);
-        feedback.textContent = "Review expired. Compare your draft with the current book, check shared authors and series, then review again.";
+        feedback.textContent = "Review expired. Compare your edits with the current book, check shared authors and series, then review again.";
         return;
       }
       if (response.status >= 500) currentBook.hidden = false;
@@ -172,14 +186,7 @@ async function submitEdit(saving) {
     }
     const result = await response.json();
     clearReview();
-    document.querySelector("#new-title").textContent = result.Title;
-    document.querySelector("#new-sort").textContent = result.Sort;
-    document.querySelector("#save-effect").textContent = result.CatalogOnly
-      ? "Only the catalog changes. The EPUB file stays unchanged."
-      : "Saving updates the catalog and replaces the EPUB " + result.Version + " file.";
-    reviewIDs(result.IDs);
-    series.review(result.Series);
-    authors.review(result.Authors);
+    showChanges(result);
     document.querySelector("#warnings").textContent = (result.Warnings || []).join(" ");
     confirmation = result.Review;
     review.hidden = false;

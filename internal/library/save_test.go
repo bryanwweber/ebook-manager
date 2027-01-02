@@ -29,6 +29,12 @@ func saveReviewed(db *DB, ctx context.Context, root *os.Root, p EditPreview) err
 	if err != nil {
 		return err
 	}
+	if file.SHA256 != p.Before.SHA256 {
+		return ErrEditConflict
+	}
+	if err := p.Reconcile(source); err != nil {
+		return err
+	}
 	return db.SaveEPUB(ctx, root, p, source)
 }
 
@@ -280,7 +286,7 @@ func TestSplitSharedSeriesSort(t *testing.T) {
 					<meta property="collection-type" refines="#s">series</meta>
 					<meta property="group-position" refines="#s">1.10</meta>`
 			}
-			db, root, id, src := editableArchive(t, targetPath, version, fields)
+			db, root, id, src := editableArchive(t, targetPath, version, fields, `<meta name="calibre:title_sort" content="Book"/>`)
 			other := metadata.Metadata{Title: "Other", Series: []metadata.Series{{SortableName: metadata.SortableName{Name: "Arc"}}}}
 			checkSave(t, db.AddBook(ctx, other, File{Format: "PDF", Path: "other.pdf", Size: 42}, strings.Repeat("e", 64)))
 			if version == "3.0" {
@@ -298,9 +304,11 @@ func TestSplitSharedSeriesSort(t *testing.T) {
 			checkSave(t, err)
 			source, err := epub.Open(src, src.Size())
 			checkSave(t, err)
-			review, err := p.ReviewSeries(source)
+			plan := p
+			err = plan.Reconcile(source)
+			review := plan.After.Series
 			checkSave(t, err)
-			if review[0].Position != "1.10" || p.CatalogOnly(version) != (version == "2.0") {
+			if review[0].Position != "1.10" || (len(plan.EPUBChanges) == 0) != (version == "2.0") {
 				t.Fatal(review, p)
 			}
 			checkSave(t, saveReviewed(db, ctx, root, p))

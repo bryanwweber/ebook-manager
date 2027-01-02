@@ -103,14 +103,8 @@
         <button id="preview">Review changes</button>
         <section id="review" hidden>
           <h2 tabindex="-1">Review changes</h2>
-          <dl>
-            <dt>Title</dt>
-            <dd><span>Current</span> <bdi id="old-title">{{.Title}}</bdi></dd>
-            <dd><span>New</span> <bdi id="new-title"></bdi></dd>
-            <dt>Sort title</dt>
-            <dd><span>Current</span> <bdi id="old-sort">{{.TitleSort}}</bdi></dd>
-            <dd><span>New</span> <bdi id="new-sort"></bdi></dd>
-          </dl>
+          <h3 id="catalog-effect"></h3>
+          <dl id="catalog-review"></dl>
           <div id="author-review" hidden>
             <h2>Current authors</h2>
             <ol id="old-credits"></ol>
@@ -123,9 +117,10 @@
             <h2>Proposed series</h2>
             <ul id="new-memberships"></ul>
           </div>
-          <dl id="id-review"></dl>
+          <h3 id="save-effect"></h3>
+          <dl id="epub-review"></dl>
           <p id="warnings"></p>
-          <p><span id="save-effect"></span> There is no undo.</p>
+          <p>There is no undo.</p>
           <button id="save" type="button">Save changes</button>
         </section>
       </fieldset>

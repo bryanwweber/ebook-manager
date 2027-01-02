@@ -66,16 +66,6 @@ func (p *EditPreview) checkIDs(ids *BookIDs) error {
 	return nil
 }
 
-func (p EditPreview) ChangedISBNs() []string {
-	if p.Before.Draft.IDs.ISBN == p.After.IDs.ISBN {
-		return nil
-	}
-	if p.After.IDs.ISBN == "" {
-		return []string{}
-	}
-	return strings.Split(p.After.IDs.ISBN, "\n")
-}
-
 func (p EditPreview) saveIDs(ctx context.Context, tx *sql.Tx) error {
 	for _, kind := range p.Changed {
 		value := p.After.IDs.field(kind)

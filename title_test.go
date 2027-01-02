@@ -19,6 +19,10 @@ import (
 )
 
 func editorFixture(t *testing.T, version string) (*library.DB, *os.Root, http.Handler, string) {
+	return editorWithMetadata(t, version, `<meta name="calibre:title_sort" content="Old"/><meta name="calibre:author_sort" content="Ada"/>`)
+}
+
+func editorWithMetadata(t *testing.T, version, extra string) (*library.DB, *os.Root, http.Handler, string) {
 	t.Helper()
 	dir := t.TempDir()
 	db := openDB(t, dir)
@@ -30,7 +34,7 @@ func editorFixture(t *testing.T, version string) (*library.DB, *os.Root, http.Ha
 	h := routes(root, db)
 	data := sampleEPUB(t, map[string]string{
 		"META-INF/container.xml": `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="text/book.opf"/></rootfiles></container>`,
-		"text/book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="` + version + `" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">one</dc:identifier><dc:title>Old</dc:title><dc:creator>Ada</dc:creator></metadata>
+		"text/book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="` + version + `" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">one</dc:identifier><dc:title>Old</dc:title><dc:creator>Ada</dc:creator>` + extra + `</metadata>
         <manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest>
         <spine><itemref idref="c"/></spine></package>`,
 	})
@@ -130,6 +134,52 @@ func TestTitleEditor(t *testing.T) {
 				t.Fatal("download did not follow save")
 			}
 
+		})
+	}
+}
+
+func TestReconcileOnReview(t *testing.T) {
+	for _, version := range []string{"2.0", "3.0"} {
+		t.Run(version, func(t *testing.T) {
+			db, root, h, id := editorWithMetadata(t, version, "")
+			if _, err := db.Exec("UPDATE books SET title='Catalog', title_sort='Filing'"); err != nil {
+				t.Fatal(err)
+			}
+			form := url.Values{"revision": {"0"}, "title": {"Catalog"}, "sort": {"Filing"}}
+			post := editPoster(t, h, id, form)
+			p := post("preview", 200)
+			if len(p.Changed) != 0 || len(p.EPUBChanges) != 3 || p.EPUBChanges[0] != (library.FieldChange{Field: "Title", Before: "Old", After: "Catalog"}) {
+				t.Fatal(p)
+			}
+			form.Set("hardcover_book", "42")
+			post("save", 409)
+			p = post("preview", 200)
+			if len(p.Changed) != 1 || p.CatalogOnly {
+				t.Fatal(p)
+			}
+			post("save", 204)
+			post("preview", 422)
+			data, err := root.ReadFile("one.epub")
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := metadata.Extract(strings.NewReader(string(data)), int64(len(data)), "EPUB")
+			if err != nil || m.Title != "Catalog" || m.TitleSort != "Filing" || m.Authors[0].Sort != "Ada" {
+				t.Fatal(m, err)
+			}
+			if _, err := db.Exec("UPDATE books SET title='Corrected'"); err != nil {
+				t.Fatal(err)
+			}
+			form.Set("title", "Corrected")
+			post("preview", 200)
+			post("save", 204)
+			post("preview", 422)
+			if _, err := db.Exec("UPDATE books SET title='Catalog'"); err != nil {
+				t.Fatal(err)
+			}
+			if !post("preview", 200).CatalogOnly {
+				t.Fatal("copying EPUB title should only change catalog")
+			}
 		})
 	}
 }

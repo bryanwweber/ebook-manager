@@ -147,11 +147,13 @@ func (e *FieldError) Error() string { return e.Field + ": " + e.Message }
 // EditPreview is read-only. Keep the group state needed to detect changes
 // while waiting for the writer, including groups selected from another book.
 type EditPreview struct {
-	Before   EditableBook
-	After    EditDraft
-	Changed  []string
-	Warnings []string
-	groups   []reviewedGroup
+	Before      EditableBook
+	After       EditDraft
+	Changed     []string
+	EPUBChanges []FieldChange
+	fileEdit    *epub.Edit
+	Warnings    []string
+	groups      []reviewedGroup
 }
 
 func (db *DB) PreviewEdit(ctx context.Context, id string, d EditDraft, version string) (EditPreview, error) {

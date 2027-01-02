@@ -208,8 +208,8 @@ export function groupDraft(kind, clearReview) {
       render(document.querySelector("#" + plural), current, series);
       render(list, items, series, controls);
     },
-    review(proposed) {
-      document.querySelector("#" + kind + "-review").hidden = !changed();
+    review(proposed, hasChanges) {
+      document.querySelector("#" + kind + "-review").hidden = !hasChanges;
       render(document.querySelector("#old-" + list.id), original, series);
       render(document.querySelector("#new-" + list.id), proposed, series);
     }

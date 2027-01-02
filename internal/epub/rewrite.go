@@ -42,6 +42,18 @@ func Open(src io.ReaderAt, size int64) (*Archive, error) {
 func (a *Archive) Info() Info      { return a.p.Info }
 func (a *Archive) Fields() []Field { return a.p.values }
 
+// SupplementaryFields excludes the protected publication identifier.
+func (a *Archive) SupplementaryFields() []Field {
+	primary := attribute(a.p.doc.Root(), "unique-identifier")
+	fields := a.Fields()
+	for i, f := range fields {
+		if f.ID == primary {
+			return append(fields[:i:i], fields[i+1:]...)
+		}
+	}
+	return fields
+}
+
 // Rewrite writes a replacement EPUB into an empty, read/write staging file
 // and returns the verified package identity.
 // The caller owns both files, discards dst on any error, and is responsible
