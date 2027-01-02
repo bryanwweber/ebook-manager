@@ -13,6 +13,14 @@ var errAmbiguousTitle = errors.New("cannot safely identify the primary EPUB titl
 // setTitle changes only the primary title and its sort metadata in the
 // working tree. Archive writing and the publication timestamp are separate.
 func (p *packageDocument) setTitle(value, sort string) error {
+	return p.editTitle(value, sort, true)
+}
+
+func (a *Archive) CheckTitle(value, sort string) error {
+	return a.p.editTitle(value, sort, false)
+}
+
+func (p *packageDocument) editTitle(value, sort string, apply bool) error {
 	if strings.TrimSpace(value) == "" {
 		return errors.New("empty EPUB title")
 	}
@@ -75,12 +83,15 @@ func (p *packageDocument) setTitle(value, sort string) error {
 			title = e
 		}
 	}
+	if len(titles) > 0 && (title == nil || !plainText(title)) {
+		return errAmbiguousTitle
+	}
+	if !apply {
+		return nil
+	}
 	if len(titles) == 0 {
 		title = p.metadata.CreateElement("dc:title")
 		title.CreateAttr("xmlns:dc", dcNS)
-	}
-	if title == nil || !plainText(title) {
-		return errAmbiguousTitle
 	}
 	title.SetText(value)
 

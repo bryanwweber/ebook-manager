@@ -150,3 +150,28 @@ func TestReconcilePackageISBN(t *testing.T) {
 	check()
 	post("preview", 422)
 }
+
+func TestKeepAmbiguousMetadataOnIDSave(t *testing.T) {
+	_, root, h, id := editorWithMetadata(t, "3.0", "one", `<dc:title>Other title</dc:title>
+ <dc:creator id="second">Second</dc:creator><meta refines="#second" property="display-seq">2</meta>
+ <meta property="belongs-to-collection" id="arc">Arc</meta>
+ <meta property="collection-type" refines="#arc">series</meta>
+ <meta name="calibre:series" content="Different"/>`)
+	form := url.Values{"title": {"Old"}, "sort": {"Old"}, "revision": {"0"}, "hardcover_book": {"42"}}
+	post := editPoster(t, h, id, form)
+	old, err := root.Stat("one.epub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	review := post("preview", 200)
+	if !review.CatalogOnly || len(review.Warnings) != 3 {
+		t.Fatal(review)
+	}
+	post("save", 204)
+	now, err := root.Stat("one.epub")
+	if err != nil || !os.SameFile(old, now) {
+		t.Fatal("ambiguous file replaced", err)
+	}
+	form.Set("title", "New")
+	post("preview", 422)
+}

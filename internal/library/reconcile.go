@@ -24,10 +24,17 @@ func (p *EditPreview) Reconcile(source *epub.Archive) error {
 			p.EPUBChanges = append(p.EPUBChanges, FieldChange{field, before, after})
 		}
 	}
-	change("Title", m.Title, d.Title)
-	change("Sort title", m.TitleSort, d.TitleSort)
-	if len(p.EPUBChanges) > 0 {
-		edit.Title, edit.TitleSort = d.Title, d.TitleSort
+	if m.Title != d.Title || m.TitleSort != d.TitleSort {
+		if err := source.CheckTitle(d.Title, d.TitleSort); err != nil {
+			if slices.Contains(p.Changed, "title") || slices.Contains(p.Changed, "title_sort") {
+				return err
+			}
+			p.Warnings = append(p.Warnings, "Ambiguous EPUB title and sort title will stay unchanged.")
+		} else {
+			change("Title", m.Title, d.Title)
+			change("Sort title", m.TitleSort, d.TitleSort)
+			edit.Title, edit.TitleSort = d.Title, d.TitleSort
+		}
 	}
 
 	authors, err := p.authorEdit(m.Authors)
@@ -45,16 +52,19 @@ func (p *EditPreview) Reconcile(source *epub.Archive) error {
 			after = append(after, credit(a.Name, a.Sort))
 		}
 		if !slices.Equal(before, after) {
-			edit.Authors = authors
-			change("Authors", strings.Join(before, "\n"), strings.Join(after, "\n"))
+			if err := source.CheckAuthors(authors); err != nil {
+				if slices.Contains(p.Changed, "authors") {
+					return err
+				}
+				p.Warnings = append(p.Warnings, "Unsupported EPUB credits will stay unchanged.")
+			} else {
+				edit.Authors = authors
+				change("Authors", strings.Join(before, "\n"), strings.Join(after, "\n"))
+			}
 		}
 	}
 
 	planned, err := p.seriesEdit(edit, m.Series, version)
-	// Imported negative volumes may be left alone but cannot be rewritten.
-	if err == nil && slices.ContainsFunc(planned.Series, func(s epub.Series) bool { return strings.HasPrefix(s.Position, "-") }) {
-		err = errIncompleteList
-	}
 	if err != nil {
 		if slices.Contains(p.Changed, "series") {
 			return err
@@ -82,8 +92,15 @@ func (p *EditPreview) Reconcile(source *epub.Archive) error {
 		slices.Sort(before)
 		slices.Sort(after)
 		if !slices.Equal(before, after) {
-			edit.Series = planned.Series
-			change("Series", strings.Join(before, "\n"), strings.Join(after, "\n"))
+			if err := source.CheckSeries(planned.Series); err != nil {
+				if slices.Contains(p.Changed, "series") {
+					return err
+				}
+				p.Warnings = append(p.Warnings, "Unsupported EPUB series will stay unchanged.")
+			} else {
+				edit.Series = planned.Series
+				change("Series", strings.Join(before, "\n"), strings.Join(after, "\n"))
+			}
 		}
 	}
 

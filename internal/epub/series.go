@@ -222,6 +222,14 @@ func (f seriesFields) legacyName() (string, error) {
 }
 
 func (p *packageDocument) setSeries(input []Series) error {
+	return p.editSeries(input, true)
+}
+
+func (a *Archive) CheckSeries(input []Series) error {
+	return a.p.editSeries(input, false)
+}
+
+func (p *packageDocument) editSeries(input []Series, apply bool) error {
 	if p.Version == "2.0" && len(input) > 1 {
 		return errSeries
 	}
@@ -274,6 +282,9 @@ func (p *packageDocument) setSeries(input []Series) error {
 		}
 	}
 
+	if !apply {
+		return nil
+	}
 	if p.Version == "2.0" || len(legacy) > 0 {
 		var s Series
 		if len(values) > 0 {
