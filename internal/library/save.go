@@ -35,7 +35,7 @@ func (p EditPreview) checkRevision(ctx context.Context, db interface {
 	if err != nil {
 		return err
 	}
-	if !current || p.fileEdit == nil || (len(p.Changed) == 0 && len(p.EPUBChanges) == 0) {
+	if !current {
 		return ErrEditConflict
 	}
 	return nil
@@ -44,6 +44,9 @@ func (p EditPreview) checkRevision(ctx context.Context, db interface {
 // SaveEPUB consumes the archive inspected for this review. The caller keeps
 // its matching download open through the save. Reconcile builds the file edit before review.
 func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview, source *epub.Archive) (result error) {
+	if p.fileEdit == nil || (len(p.Changed) == 0 && len(p.EPUBChanges) == 0) {
+		return ErrEditConflict
+	}
 	if err := db.beginWrite(ctx); err != nil {
 		return err
 	}

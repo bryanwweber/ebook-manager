@@ -19,10 +19,10 @@ import (
 )
 
 func editorFixture(t *testing.T, version string) (*library.DB, *os.Root, http.Handler, string) {
-	return editorWithMetadata(t, version, `<meta name="calibre:title_sort" content="Old"/><meta name="calibre:author_sort" content="Ada"/>`)
+	return editorWithMetadata(t, version, "one", `<meta name="calibre:title_sort" content="Old"/><meta name="calibre:author_sort" content="Ada"/>`)
 }
 
-func editorWithMetadata(t *testing.T, version, extra string) (*library.DB, *os.Root, http.Handler, string) {
+func editorWithMetadata(t *testing.T, version, primary, extra string) (*library.DB, *os.Root, http.Handler, string) {
 	t.Helper()
 	dir := t.TempDir()
 	db := openDB(t, dir)
@@ -34,7 +34,7 @@ func editorWithMetadata(t *testing.T, version, extra string) (*library.DB, *os.R
 	h := routes(root, db)
 	data := sampleEPUB(t, map[string]string{
 		"META-INF/container.xml": `<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="text/book.opf"/></rootfiles></container>`,
-		"text/book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="` + version + `" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">one</dc:identifier><dc:title>Old</dc:title><dc:creator>Ada</dc:creator>` + extra + `</metadata>
+		"text/book.opf": `<package xmlns="http://www.idpf.org/2007/opf" version="` + version + `" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">` + primary + `</dc:identifier><dc:title>Old</dc:title><dc:creator>Ada</dc:creator>` + extra + `</metadata>
         <manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest>
         <spine><itemref idref="c"/></spine></package>`,
 	})
@@ -141,7 +141,7 @@ func TestTitleEditor(t *testing.T) {
 func TestReconcileOnReview(t *testing.T) {
 	for _, version := range []string{"2.0", "3.0"} {
 		t.Run(version, func(t *testing.T) {
-			db, root, h, id := editorWithMetadata(t, version, "")
+			db, root, h, id := editorWithMetadata(t, version, "one", "")
 			if _, err := db.Exec("UPDATE books SET title='Catalog', title_sort='Filing'"); err != nil {
 				t.Fatal(err)
 			}

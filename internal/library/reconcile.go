@@ -51,6 +51,10 @@ func (p *EditPreview) Reconcile(source *epub.Archive) error {
 	}
 
 	planned, err := p.seriesEdit(edit, m.Series, version)
+	// Imported negative volumes may be left alone but cannot be rewritten.
+	if err == nil && slices.ContainsFunc(planned.Series, func(s epub.Series) bool { return strings.HasPrefix(s.Position, "-") }) {
+		err = errIncompleteList
+	}
 	if err != nil {
 		if slices.Contains(p.Changed, "series") {
 			return err
@@ -60,6 +64,8 @@ func (p *EditPreview) Reconcile(source *epub.Archive) error {
 		label := func(name, sort, position string) string {
 			if version == "3.0" {
 				name = credit(name, sort)
+			} else if number, ok := epub.VolumePosition(version, position); ok {
+				position = number
 			}
 			if position != "" {
 				name += " · Volume " + position
