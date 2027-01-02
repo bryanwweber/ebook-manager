@@ -11,31 +11,6 @@ Keep activation and deployment credentials outside this repository and container
 
 ## Pull request review
 
-### Notifications
-
-Always request review from bryanwweber when opening a ready pull request
-or marking a draft ready for review, including documentation-only changes.
-No additional mention is needed.
-
-### Agent review
-
-Skip agent review for documentation-only pull requests.
-
-**Main agent.** For each implementation stage, push the branch and open
-the pull request before starting agent review. If authorization to push
-or open the PR is missing, ask for it and wait to start the reviewer.
-Do not run a local agent review while waiting.
-
-Once the PR is open, give a fresh high-reasoning reviewer the PR URL and
-the guidance below. Ask it to post findings directly on that PR using
-the configured GitHub App.
-
-Reviewer suggestions are optional. Weigh the likely benefit of each change
-against the complexity and maintenance cost it adds. Decline changes that
-add little value, including extra tests for obscure variations of an
-already covered case. Respond to each finding on GitHub with the fix or
-the reason for declining it. Leave approval and merging to humans.
-
 **Reviewer.** Before reviewing the diff, read `AGENTS.md` and the
 [roadmap](docs/roadmap.md) on the PR branch. Follow their links to the
 relevant operator documentation and [architecture decisions](docs/decisions/),
