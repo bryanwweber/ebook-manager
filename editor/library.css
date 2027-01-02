@@ -132,3 +132,9 @@ dd span { color: var(--muted) }
 #identifiers input { display: block; width: 100%; margin-top: .35rem; font-weight: 400 }
 #identifiers a:not([hidden]) { display: flex; align-items: center; padding: .45rem 0; overflow-wrap: anywhere }
 #id-review dd { white-space: pre-line }
+
+#lookup-results:not(:empty) { margin-top: .75rem; padding: .9rem; background: var(--surface); border-radius: .55rem }
+#lookup-results h3 { font-size: .9rem; margin: 0 0 .3rem; color: var(--accent) }
+#lookup-results h3:not(:first-child) { border-top: 1px solid var(--line); padding-top: .8rem; margin-top: .8rem }
+#lookup-results p { margin-top: .35rem }
+#lookup-results p:last-child { font-size: .9rem; color: var(--muted); margin-top: .8rem }

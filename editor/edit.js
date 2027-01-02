@@ -1,3 +1,4 @@
+import { hardcoverLookup } from "./hardcover.js";
 import { groupDraft } from "./groups.js";
 
 const editor = document.querySelector("#editor");
@@ -12,6 +13,7 @@ let updated;
 
 const authors = groupDraft("author", clearReview);
 const series = groupDraft("series", clearReview);
+const resetLookup = hardcoverLookup(draft, () => updated?.Revision ?? draft.dataset.revision);
 const identifiers = draft.querySelectorAll("#identifiers input, #identifiers textarea");
 editor.hidden = false;
 updateLinks();
@@ -115,6 +117,7 @@ async function submitEdit(saving) {
           input.defaultValue = updated.IDs[input.dataset.key];
           if (untouched) input.value = input.defaultValue;
         }
+        resetLookup();
         authors.refresh(updated.Authors);
         updateLinks();
         series.refresh(updated.Series);

@@ -31,10 +31,14 @@ var editorThemeJS []byte
 //go:embed editor/edit.js
 var editorEditJS []byte
 
+//go:embed editor/hardcover.js
+var editorHardcoverJS []byte
+
 //go:embed editor/groups.js
 var editorGroupsJS []byte
 
 type editorPage struct {
+	HardcoverEnabled            bool
 	Query, Letter               string
 	Letters                     []string
 	Page, Previous, Next, Total int
@@ -43,11 +47,16 @@ type editorPage struct {
 }
 
 func editorHandler(db *library.DB, root *os.Root) http.Handler {
+	hardcover := newHardcoverClient(os.Getenv("EBOOK_HARDCOVER_TOKEN"))
 	view := template.Must(template.New("library").Parse(editorHTML))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /manage/edit.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 		w.Write(editorEditJS)
+	})
+	mux.HandleFunc("GET /manage/hardcover.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Write(editorHardcoverJS)
 	})
 	mux.HandleFunc("GET /manage/groups.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
@@ -56,6 +65,7 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 	mux.HandleFunc("GET /manage/authors", groupSuggestions(db, "authors"))
 	mux.HandleFunc("GET /manage/series", groupSuggestions(db, "series"))
 	protect := http.NewCrossOriginProtection()
+	mux.Handle("POST /manage/books/{id}/hardcover", protect.Handler(hardcover.handler(db)))
 	mux.Handle("POST /manage/books/{id}/preview", protect.Handler(editHandler(db, root, false)))
 	mux.Handle("POST /manage/books/{id}/save", protect.Handler(editHandler(db, root, true)))
 	mux.HandleFunc("GET /manage/covers/{id}", coverHandler(db))
@@ -69,6 +79,7 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 	})
 	show := func(w http.ResponseWriter, r *http.Request) {
 		data, err := loadEditorPage(db, r)
+		data.HardcoverEnabled = hardcover.token != ""
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return
