@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/bryanwweber/ebook-manager/internal/epub"
@@ -13,26 +14,23 @@ import (
 // Compare saved spellings independently of the unsaved form. Expose only
 // editable metadata, never file paths, unrelated identifiers or cover data.
 type comparisonFields struct {
+	Version          string `json:",omitempty"`
 	Title, TitleSort string
-	Authors          []string
-	Series           []string
+	Authors, Series  []comparisonName
 	ISBNs            []string
 }
 
-func seriesLabel(name, position string) string {
-	if position == "" {
-		return name
-	}
-	return name + " · " + position
+type comparisonName struct {
+	Name, Sort, Position string
 }
 
 func catalogFields(d library.EditDraft) comparisonFields {
 	values := comparisonFields{Title: d.Title, TitleSort: d.TitleSort}
 	for _, a := range d.Authors {
-		values.Authors = append(values.Authors, a.Name)
+		values.Authors = append(values.Authors, comparisonName{Name: a.Name, Sort: a.Sort})
 	}
 	for _, s := range d.Series {
-		values.Series = append(values.Series, seriesLabel(s.Name, s.Position))
+		values.Series = append(values.Series, comparisonName{s.Name, s.Sort, s.Position})
 	}
 	if d.IDs.ISBN != "" {
 		values.ISBNs = strings.Split(d.IDs.ISBN, "\n")
@@ -53,19 +51,21 @@ func embeddedFields(ctx context.Context, db *library.DB, root *os.Root, b librar
 	if err != nil {
 		return nil
 	}
-	m := metadata.EPUBFields(archive.Fields())
-	values := comparisonFields{Title: m.Title, TitleSort: m.TitleSort}
+	m := metadata.EPUBFields(archive.SupplementaryFields())
+	values := comparisonFields{Version: archive.Info().Version, Title: m.Title, TitleSort: m.TitleSort}
 	for _, a := range m.Authors {
-		values.Authors = append(values.Authors, a.Name)
+		values.Authors = append(values.Authors, comparisonName{Name: a.Name, Sort: a.Sort})
 	}
 	for _, s := range m.Series {
-		values.Series = append(values.Series, seriesLabel(s.Name, s.PositionText))
+		values.Series = append(values.Series, comparisonName{s.Name, s.Sort, s.PositionText})
 	}
 	for _, id := range m.Identifiers {
 		if id.Type == "isbn" {
-			values.ISBNs = append(values.ISBNs, id.Value)
+			values.ISBNs = append(values.ISBNs, strings.Join(strings.Fields(id.Value), " "))
 		}
 	}
+	slices.Sort(values.ISBNs)
+	values.ISBNs = slices.Compact(values.ISBNs)
 	return &values
 }
 

@@ -169,18 +169,22 @@ is hard to find on the site.
 
 ### 3. Compare, select and save (implemented in [#30](https://github.com/bryanwweber/ebook-manager/pull/30))
 
-The [comparison](../comparison.go) reads catalog and embedded fields for
-the saved revision. The [phone editor](../editor/hardcover.js) starts
-with no changes selected. Explicit choices can update the title, sort
-title, author credits, series, exact volume text and verified EPUB ISBNs.
-[Group controls](../editor/groups.js) confirm each identity and preserve
-credit order. Application changes the draft only. The existing review,
-conflict checks and explicit Save still govern publication.
+The [comparison](../comparison.go) reads the saved catalog and editable
+EPUB fields for one revision. The [inline editor](../editor/hardcover.js)
+groups identical sources, hides matches and highlights spelling differences.
+Copy individual suggestions or type directly. Keep explicit local identity
+choices, ordered authors, exact volume text and ebook ISBN eligibility.
 
-[Tests](../hardcover_test.go) cover differing spellings, ISBN eligibility
-and stale lookups. Exercise mixed selections on phones, check another tab
-before Save and reopen the book after saving. Verify that changing the
-match discards the result without discarding manual edits.
+[Reconciliation](../internal/library/reconcile.go) plans embedded corrections
+independently of catalog edits on every review. Review each destination
+before Save. Keep the package identifier protected and compare only
+supplementary ISBNs. [HTTP tests](../title_test.go) cover EPUB-only changes,
+unrelated saves and stale confirmation. [ISBN tests](../identifiers_test.go)
+exercise adding and removing supplementary copies of a package ISBN.
+
+On phones, check the matching fields toggle, copy suggestions, edit them,
+change the match and verify the edits survive. Review and save mixed edits
+and reopen the book. Exercise conflicts from a second tab.
 
 ### 4. Find books missing identifiers
 

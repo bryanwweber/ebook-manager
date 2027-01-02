@@ -85,7 +85,7 @@ func TestHardcoverFailures(t *testing.T) {
 
 func TestHardcoverHandler(t *testing.T) {
 	t.Setenv("EBOOK_HARDCOVER_TOKEN", "")
-	db, root, routes, id := editorFixture(t, "3.0")
+	db, root, routes, id := editorWithMetadata(t, "3.0", "one", "")
 	path := "/manage/books/" + id + "/hardcover"
 	post := func(h http.Handler, revision string, want int) string {
 		t.Helper()
@@ -136,7 +136,7 @@ func TestHardcoverHandler(t *testing.T) {
 		Catalog, Embedded comparisonFields
 		CandidateISBNs    []string
 	}
-	if err := json.Unmarshal([]byte(body), &data); err != nil || data.Catalog.Title != "Catalog spelling" || data.Catalog.TitleSort != "Filing order" || data.Embedded.TitleSort != "" || data.Embedded.Title != "Old" || len(data.Embedded.Authors) != 1 || data.Embedded.Authors[0] != "Ada" || len(data.CandidateISBNs) != 1 || strings.Contains(body, "one.epub") {
+	if err := json.Unmarshal([]byte(body), &data); err != nil || data.Catalog.Title != "Catalog spelling" || data.Catalog.TitleSort != "Filing order" || data.Embedded.TitleSort != "" || data.Embedded.Title != "Old" || len(data.Embedded.Authors) != 1 || data.Embedded.Authors[0].Name != "Ada" || len(data.CandidateISBNs) != 1 || strings.Contains(body, "one.epub") {
 		t.Fatal(body, err)
 	}
 	after, err := db.Editable(t.Context(), id)

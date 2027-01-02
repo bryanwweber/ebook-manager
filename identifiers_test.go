@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/bryanwweber/ebook-manager/internal/epub"
 	"github.com/bryanwweber/ebook-manager/internal/library"
 	"github.com/bryanwweber/ebook-manager/internal/metadata"
 )
@@ -112,4 +113,65 @@ func TestMultipleISBNs(t *testing.T) {
 	if err != nil || len(m.Identifiers) != 2 || m.Identifiers[1].Value != "9780306406157" {
 		t.Fatal(m, err)
 	}
+}
+
+func TestReconcilePackageISBN(t *testing.T) {
+	const number = "0306406152"
+	db, root, h, id := editorWithMetadata(t, "3.0", "urn:isbn:"+number, "")
+	form := url.Values{"title": {"Old"}, "sort": {"Old"}, "revision": {"0"}}
+	post := editPoster(t, h, id, form)
+	check := func(want ...string) {
+		t.Helper()
+		b, err := db.Editable(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := embeddedFields(t.Context(), db, root, b)
+		if m == nil || !slices.Equal(m.ISBNs, want) {
+			t.Fatal(m)
+		}
+		data, err := root.ReadFile("one.epub")
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := epub.Inspect(bytes.NewReader(data), int64(len(data)))
+		if err != nil || info.Identifier != "urn:isbn:"+number {
+			t.Fatal("changed publication identifier", err)
+		}
+	}
+	check()
+	post("preview", 200)
+	post("save", 204)
+	check(number)
+	post("preview", 422)
+	form.Set("isbn", "")
+	post("preview", 200)
+	post("save", 204)
+	check()
+	post("preview", 422)
+}
+
+func TestKeepAmbiguousMetadataOnIDSave(t *testing.T) {
+	_, root, h, id := editorWithMetadata(t, "3.0", "one", `<dc:title>Other title</dc:title>
+ <dc:creator id="second">Second</dc:creator><meta refines="#second" property="display-seq">2</meta>
+ <meta property="belongs-to-collection" id="arc">Arc</meta>
+ <meta property="collection-type" refines="#arc">series</meta>
+ <meta name="calibre:series" content="Different"/>`)
+	form := url.Values{"title": {"Old"}, "sort": {"Old"}, "revision": {"0"}, "hardcover_book": {"42"}}
+	post := editPoster(t, h, id, form)
+	old, err := root.Stat("one.epub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	review := post("preview", 200)
+	if !review.CatalogOnly || len(review.Warnings) != 3 {
+		t.Fatal(review)
+	}
+	post("save", 204)
+	now, err := root.Stat("one.epub")
+	if err != nil || !os.SameFile(old, now) {
+		t.Fatal("ambiguous file replaced", err)
+	}
+	form.Set("title", "New")
+	post("preview", 422)
 }

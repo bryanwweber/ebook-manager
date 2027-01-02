@@ -97,6 +97,14 @@ func authorCredit(e *etree.Element, refs []*etree.Element) (credit, bool, error)
 }
 
 func (p *packageDocument) setAuthors(authors []Author) error {
+	return p.editAuthors(authors, true)
+}
+
+func (a *Archive) CheckAuthors(authors []Author) error {
+	return a.p.editAuthors(authors, false)
+}
+
+func (p *packageDocument) editAuthors(authors []Author, apply bool) error {
 	refs := make(map[string][]*etree.Element)
 	reserved := make(map[string]bool)
 	var legacy *etree.Element
@@ -180,6 +188,9 @@ func (p *packageDocument) setAuthors(authors []Author) error {
 		}
 	}
 
+	if !apply {
+		return nil
+	}
 	for _, c := range existing {
 		for _, r := range c.refs {
 			p.metadata.RemoveChild(r)

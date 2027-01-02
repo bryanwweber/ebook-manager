@@ -35,16 +35,18 @@ func (p EditPreview) checkRevision(ctx context.Context, db interface {
 	if err != nil {
 		return err
 	}
-	if !current || len(p.Changed) == 0 {
+	if !current {
 		return ErrEditConflict
 	}
 	return nil
 }
 
 // SaveEPUB consumes the archive inspected for this review. The caller keeps
-// its matching download open through the save. Only changed fields are embedded:
-// import may have matched a different canonical spelling in the catalog.
+// its matching download open through the save. Reconcile builds the file edit before review.
 func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview, source *epub.Archive) (result error) {
+	if p.fileEdit == nil || (len(p.Changed) == 0 && len(p.EPUBChanges) == 0) {
+		return ErrEditConflict
+	}
 	if err := db.beginWrite(ctx); err != nil {
 		return err
 	}
@@ -65,19 +67,10 @@ func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview, source
 	if actual != (fileVersion{b.SHA256, b.File.Size}) {
 		return ErrEditConflict
 	}
-	version := source.Info().Version
-	var fields metadata.Metadata
-	if slices.Contains(p.Changed, "authors") || slices.Contains(p.Changed, "series") {
-		fields = metadata.EPUBFields(source.Fields())
-	}
-	edit, err := p.epubEdit(fields, version)
-	if err != nil {
-		return err
-	}
 	var temp string
 	var size int64
 	var sum [sha256.Size]byte
-	if !p.CatalogOnly(version) {
+	if len(p.EPUBChanges) > 0 {
 		temp = ".epub-edit-" + uuid.New().String() + ".tmp"
 		dst, err := dir.OpenFile(temp, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
 		if err != nil {
@@ -88,7 +81,7 @@ func (db *DB) SaveEPUB(ctx context.Context, root *os.Root, p EditPreview, source
 				result = errors.Join(result, dir.Remove(temp))
 			}
 		}()
-		sum, size, err = stageReplacement(ctx, source, dst, edit)
+		sum, size, err = stageReplacement(ctx, source, dst, *p.fileEdit)
 		if err != nil {
 			return err
 		}
@@ -178,25 +171,6 @@ func (p EditPreview) commit(ctx context.Context, tx *sql.Tx) error {
 	return tx.Commit()
 }
 
-// CatalogOnly reports whether Save will leave the original file untouched.
-func (p EditPreview) CatalogOnly(version string) bool {
-	for _, field := range p.Changed {
-		if field == "hardcover_book" || field == "hardcover_edition" || field == "series" && p.seriesSortOnly(version) {
-			continue
-		}
-		return false
-	}
-	return len(p.Changed) > 0
-}
-
-// Leave the original Calibre fields untouched even when another edit
-// (for example a title correction) needs an archive rewrite.
-func (p EditPreview) seriesSortOnly(version string) bool {
-	a, b := p.Before.Draft.Series, p.After.Series
-	return version == "2.0" && len(a) == 1 && len(b) == 1 &&
-		a[0].Name == b[0].Name && a[0].Position == b[0].Position
-}
-
 // Close the staging handle before the caller syncs its directory.
 func stageReplacement(ctx context.Context, src *epub.Archive, dst *os.File, edit epub.Edit) (sum [sha256.Size]byte, n int64, err error) {
 	defer func() { err = errors.Join(err, dst.Close()) }()
@@ -216,47 +190,26 @@ func stageReplacement(ctx context.Context, src *epub.Archive, dst *os.File, edit
 // Authors have a credit order. Series must instead match by canonical name.
 var errIncompleteList = errors.New("cannot match all EPUB entries to catalog groups")
 
-func (p *EditPreview) epubEdit(source metadata.Metadata, version string) (epub.Edit, error) {
-	edit := epub.Edit{ISBNs: p.ChangedISBNs()}
+func (p EditPreview) authorEdit(source []metadata.SortableName) ([]epub.Author, error) {
 	before, d := p.Before.Draft, p.After
-	if slices.Contains(p.Changed, "title") || slices.Contains(p.Changed, "title_sort") {
-		edit.Title, edit.TitleSort = d.Title, d.TitleSort
+	if len(before.Authors) != len(source) {
+		return nil, errIncompleteList
 	}
-	if slices.Contains(p.Changed, "authors") {
-		if len(before.Authors) != len(source.Authors) {
-			return edit, errIncompleteList
+	original := make(map[int64]string)
+	for i, a := range before.Authors {
+		if nameKey(a.Name) != nameKey(source[i].Name) {
+			return nil, errIncompleteList
 		}
-		original := make(map[int64]string)
-		for i, a := range before.Authors {
-			if nameKey(a.Name) != nameKey(source.Authors[i].Name) {
-				return edit, errIncompleteList
-			}
-			original[a.ID] = source.Authors[i].Name
-		}
-		edit.Authors = make([]epub.Author, len(d.Authors))
-		for i, a := range d.Authors {
-			// A different catalog identity must never inherit the old
-			// person's EPUB refinements, even if the names coincide.
-			name, linked := original[a.ID]
-			edit.Authors[i] = epub.Author{Name: a.Name, Sort: a.Sort, Original: name, New: !linked}
-		}
+		original[a.ID] = source[i].Name
 	}
-	if !slices.Contains(p.Changed, "series") || p.seriesSortOnly(version) {
-		return edit, nil
+	authors := make([]epub.Author, len(d.Authors))
+	for i, a := range d.Authors {
+		// A different catalog identity must never inherit the old
+		// person's EPUB refinements, even if the names coincide.
+		name, linked := original[a.ID]
+		authors[i] = epub.Author{Name: a.Name, Sort: a.Sort, Original: name, New: !linked}
 	}
-	return p.seriesEdit(edit, source.Series, version)
-}
-
-// ReviewSeries resolves legacy numeric positions against the same source as Save.
-// The review digest already binds the catalog draft and source SHA-256.
-func (p EditPreview) ReviewSeries(source *epub.Archive) ([]SeriesSelection, error) {
-	if slices.Contains(p.Changed, "series") && !p.seriesSortOnly(source.Info().Version) {
-		_, err := p.seriesEdit(epub.Edit{}, metadata.EPUBFields(source.Fields()).Series, source.Info().Version)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return p.After.Series, nil
+	return authors, nil
 }
 
 func (p *EditPreview) seriesEdit(edit epub.Edit, series []metadata.Series, version string) (epub.Edit, error) {

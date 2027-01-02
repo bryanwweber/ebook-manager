@@ -65,6 +65,7 @@ before proposing a volume. A numeric 1.1 cannot establish the spelling
 Keep the main title separate from subtitles and series decorations. For
 example, offer “Leviathan Wakes” as the title and “The Expanse” with
 volume 1 as structured metadata. Preserve genuine subtitle information.
-Require explicit selection before changing any spelling or moving text.
+Require an explicit copy or manual edit to adopt provider text. Review
+local catalog and embedded corrections together before saving.
 The local catalog supplies established author and series spellings.
 The operator decides which differences to accept for each book.
