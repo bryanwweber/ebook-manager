@@ -113,7 +113,7 @@ func send(ctx context.Context, endpoint string, body []byte) (io.ReadCloser, err
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return nil, errors.New("distributor HTTP error")
 	}
 	return resp.Body, nil

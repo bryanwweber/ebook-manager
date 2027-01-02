@@ -152,7 +152,7 @@ func (c hardcoverClient) lookup(ctx context.Context, ids library.BookIDs) (*hard
 		if edition == nil {
 			return nil, nil, errMissing
 		}
-		if edition.ID != int(editionID) || edition.Book == nil {
+		if edition.ID <= 0 || uint64(edition.ID) != editionID || edition.Book == nil {
 			return nil, nil, errUnavailable
 		}
 		book = edition.Book
@@ -163,7 +163,7 @@ func (c hardcoverClient) lookup(ctx context.Context, ids library.BookIDs) (*hard
 	if book.ID <= 0 {
 		return nil, nil, errUnavailable
 	}
-	if bookID != 0 && book.ID != int(bookID) {
+	if bookID != 0 && uint64(book.ID) != bookID {
 		if edition != nil {
 			return nil, nil, errPair
 		}
@@ -226,7 +226,7 @@ func (c hardcoverClient) handler(db *library.DB, root *os.Root) http.HandlerFunc
 			edition.Book = nil
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(struct {
+		_ = json.NewEncoder(w).Encode(struct {
 			Book           *hardcoverBook
 			Edition        *hardcoverEdition
 			Catalog        comparisonFields

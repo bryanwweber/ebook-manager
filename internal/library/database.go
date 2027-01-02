@@ -34,7 +34,7 @@ func Open(database, covers string) (*DB, error) {
 		return nil, err
 	}
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0750); err != nil {
 		return nil, fmt.Errorf("create database directory as UID %d GID %d: %w", os.Geteuid(), os.Getegid(), err)
 	}
 	// Reserve SQLite writes at BEGIN so an ADEPT cache write cannot block
@@ -47,7 +47,7 @@ func Open(database, covers string) (*DB, error) {
 	}
 	library := &DB{DB: db, covers: covers, writer: make(chan struct{}, 1)}
 	if err := library.initialize(); err != nil {
-		db.Close()
+		_ = db.Close()
 		var sqliteErr *sqlite.Error
 		if errors.As(err, &sqliteErr) {
 			// Extended SQLite codes carry the primary result in the low byte.

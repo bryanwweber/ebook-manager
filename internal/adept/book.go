@@ -100,7 +100,7 @@ func writeEPUB(source io.ReaderAt, size int64, dest string, rights []byte) error
 	if err != nil {
 		return err
 	}
-	file, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	file, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600) // #nosec G304 -- filename removes separators and dot names before exclusive creation in private staging.
 	if err != nil {
 		return err
 	}

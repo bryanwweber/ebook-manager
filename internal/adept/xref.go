@@ -3,6 +3,7 @@ package adept
 import (
 	"encoding/binary"
 	"io"
+	"math"
 	"strconv"
 
 	"github.com/benoitkugler/pdf/reader/parser"
@@ -82,11 +83,11 @@ func (p *pdfSource) readRefs(pos int64) error {
 }
 
 func (p *pdfSource) readTable(t *tok.Tokenizer) (parser.Dict, error) {
-	t.NextToken() // xref
+	_, _ = t.NextToken() // xref already peeked
 	for {
 		tag, _ := t.PeekToken()
 		if tag.IsOther("trailer") {
-			t.NextToken()
+			_, _ = t.NextToken() // trailer already peeked
 			obj, err := parser.NewParserFromTokenizer(t).ParseObject()
 			tr, ok := obj.(parser.Dict)
 			if err != nil || !ok || tr["XRefStm"] != nil {
@@ -194,15 +195,16 @@ func (p *pdfSource) readStream(t *tok.Tokenizer, pos int64) (parser.Dict, error)
 					fields[k] = binary.BigEndian.Uint64(buf[:])
 				}
 			}
-			if fields[0] > 2 || fields[1] > uint64(p.size) || fields[2] > 65535 {
+			typ, offset, gen := fields[0], fields[1], fields[2]
+			if typ > 2 || p.size < 0 || offset > math.MaxInt64 || int64(offset) > p.size || gen > 65535 {
 				return nil, errPDF
 			}
 			if p.refs[j].kind == 0 {
-				kind := int(fields[0])
+				kind := int(typ)
 				if kind == 0 {
 					kind = -1
 				}
-				p.refs[j] = xrefEntry{kind, int64(fields[1]), int(fields[2])}
+				p.refs[j] = xrefEntry{kind, int64(offset), int(gen)}
 			}
 		}
 	}

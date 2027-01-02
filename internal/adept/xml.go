@@ -9,12 +9,12 @@ import (
 	"bytes"
 	"cmp"
 	"crypto/rsa"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- ADEPT request signatures require SHA-1.
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"hash"
-	"io"
+	"math"
 	"slices"
 	"strings"
 
@@ -105,15 +105,21 @@ func attributeNS(a etree.Attr) string {
 
 // ADEPT uses a binary encoding of the XML tree, not the serialized XML.
 // Strings have a two-byte big-endian length. Prefixes and comments are ignored.
-func hashNode(h hash.Hash, node *etree.Element) {
+func hashNode(h hash.Hash, node *etree.Element) error {
 	if node.NamespaceURI() == ns && (node.Tag == "hmac" || node.Tag == "signature") {
-		return
+		return nil
 	}
+	var encodingErr error
 	write := func(tag byte, parts ...string) {
 		h.Write([]byte{tag})
 		for _, s := range parts {
-			h.Write(binary.BigEndian.AppendUint16(nil, uint16(len(s))))
-			io.WriteString(h, s)
+			size := len(s)
+			if size > math.MaxUint16 {
+				encodingErr = errors.New("ADEPT XML field exceeds 65535 bytes")
+				return
+			}
+			h.Write(binary.BigEndian.AppendUint16(nil, uint16(size)))
+			h.Write([]byte(s))
 		}
 	}
 	write(1, node.NamespaceURI(), node.Tag)
@@ -125,6 +131,9 @@ func hashNode(h hash.Hash, node *etree.Element) {
 		if a.Space != "xmlns" && a.FullKey() != "xmlns" {
 			write(5, attributeNS(a), a.Key, a.Value)
 		}
+	}
+	if encodingErr != nil {
+		return encodingErr
 	}
 	write(2)
 	var text strings.Builder
@@ -144,16 +153,21 @@ func hashNode(h hash.Hash, node *etree.Element) {
 			text.WriteString(c.Data)
 		case *etree.Element:
 			flush()
-			hashNode(h, c)
+			if err := hashNode(h, c); err != nil {
+				return err
+			}
 		}
 	}
 	flush()
 	write(3)
+	return encodingErr
 }
 
 func sign(key *rsa.PrivateKey, request *etree.Element) error {
-	h := sha1.New()
-	hashNode(h, request)
+	h := sha1.New() // #nosec G401 -- The distributor verifies the protocol-defined SHA-1 digest.
+	if err := hashNode(h, request); err != nil {
+		return err
+	}
 	// The wire format requires PKCS#1 v1.5 over the raw SHA-1 digest.
 	sig, err := rsa.SignPKCS1v15(nil, key, 0, h.Sum(nil))
 	if err != nil {

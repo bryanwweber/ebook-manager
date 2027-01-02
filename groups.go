@@ -59,7 +59,7 @@ func groupSuggestions(db *library.DB, kind string) http.HandlerFunc {
 			out[i] = groupOption{ID: strconv.FormatInt(a.ID, 10), Name: a.Name, Sort: a.Sort, Count: a.Count, Example: a.Example}
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(out)
+		_ = json.NewEncoder(w).Encode(out)
 	}
 }
 

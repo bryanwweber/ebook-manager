@@ -31,7 +31,7 @@ func DeviceSaltPath(dir string) string {
 
 func loadActivation(db *library.DB, dir string) (*activation, error) {
 	read := func(name string) (*etree.Element, error) {
-		raw, err := os.ReadFile(filepath.Join(dir, name))
+		raw, err := os.ReadFile(filepath.Join(dir, name)) // #nosec G304 -- Fixed XML filenames under the operator-configured activation directory.
 		if err != nil {
 			return nil, err
 		}
@@ -46,7 +46,7 @@ func loadActivation(db *library.DB, dir string) (*activation, error) {
 		return nil, err
 	}
 	saltPath := DeviceSaltPath(dir)
-	salt, err := os.ReadFile(saltPath)
+	salt, err := os.ReadFile(saltPath) // #nosec G304 -- DeviceSaltPath selects one of two fixed activation filenames.
 	if err != nil {
 		return nil, err
 	}

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/beevik/etree"
+	"github.com/bryanwweber/ebook-manager/internal/epub"
 )
 
 const (
@@ -24,7 +25,7 @@ const (
 )
 
 func readEntry(entry *zip.File, limit int64) ([]byte, error) {
-	if entry.UncompressedSize64 > uint64(limit) {
+	if limit < 0 || entry.UncompressedSize64 > uint64(limit) {
 		return nil, ErrProcessing
 	}
 	r, err := entry.Open()
@@ -32,7 +33,7 @@ func readEntry(entry *zip.File, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	defer r.Close()
-	return io.ReadAll(r)
+	return io.ReadAll(r) // #nosec G110 -- archive/zip rejects output beyond the checked entry size.
 }
 
 // Remove only ADEPT entries. Readers still need the original declarations
@@ -131,6 +132,7 @@ func (b *licensedBook) decryptEPUB(ctx context.Context, in io.ReaderAt, size int
 			return err
 		}
 	}
+	remainingBytes := int64(epub.MaxExpandedSize)
 	for _, f := range z.File {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -150,7 +152,7 @@ func (b *licensedBook) decryptEPUB(ctx context.Context, in io.ReaderAt, size int
 			}
 		default:
 			if inflate, ok := encrypted[f.Name]; ok {
-				if err := decryptEntry(out, f, block, inflate); err != nil {
+				if err := decryptEntry(out, f, block, inflate, &remainingBytes); err != nil {
 					return err
 				}
 				delete(encrypted, f.Name)
@@ -165,7 +167,7 @@ func (b *licensedBook) decryptEPUB(ctx context.Context, in io.ReaderAt, size int
 	return out.Close()
 }
 
-func decryptEntry(out *zip.Writer, f *zip.File, block cipher.Block, inflate bool) error {
+func decryptEntry(out *zip.Writer, f *zip.File, block cipher.Block, inflate bool, remaining *int64) error {
 	data, err := readEntry(f, 256<<20)
 	if err != nil || len(data) < aes.BlockSize {
 		return ErrProcessing
@@ -184,11 +186,22 @@ func decryptEntry(out *zip.Writer, f *zip.File, block cipher.Block, inflate bool
 		r := flate.NewReader(bytes.NewReader(data))
 		defer r.Close()
 		// Some distributors use the ordinary algorithm URI for uncompressed data.
-		n, err := io.Copy(w, r)
+		n, err := copyExpanded(w, r, remaining)
 		if _, corrupt := err.(flate.CorruptInputError); !corrupt || n != 0 {
 			return err
 		}
 	}
-	_, err = w.Write(data)
+	_, err = copyExpanded(w, bytes.NewReader(data), remaining)
 	return err
+}
+
+// Share one expansion budget across all encrypted resources. A byte past
+// the limit distinguishes excess output from a stream ending exactly at it.
+func copyExpanded(w io.Writer, r io.Reader, remaining *int64) (int64, error) {
+	n, err := io.Copy(w, io.LimitReader(r, *remaining+1))
+	if n > *remaining {
+		return n, ErrProcessing
+	}
+	*remaining -= n
+	return n, err
 }

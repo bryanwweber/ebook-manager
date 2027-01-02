@@ -52,15 +52,15 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /manage/edit.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Write(editorEditJS)
+		_, _ = w.Write(editorEditJS)
 	})
 	mux.HandleFunc("GET /manage/hardcover.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Write(editorHardcoverJS)
+		_, _ = w.Write(editorHardcoverJS)
 	})
 	mux.HandleFunc("GET /manage/groups.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Write(editorGroupsJS)
+		_, _ = w.Write(editorGroupsJS)
 	})
 	mux.HandleFunc("GET /manage/authors", groupSuggestions(db, "authors"))
 	mux.HandleFunc("GET /manage/series", groupSuggestions(db, "series"))
@@ -71,11 +71,11 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 	mux.HandleFunc("GET /manage/covers/{id}", coverHandler(db))
 	mux.HandleFunc("GET /manage/library.css", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-		w.Write(editorCSS)
+		_, _ = w.Write(editorCSS)
 	})
 	mux.HandleFunc("GET /manage/theme.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		w.Write(editorThemeJS)
+		_, _ = w.Write(editorThemeJS)
 	})
 	show := func(w http.ResponseWriter, r *http.Request) {
 		data, err := loadEditorPage(db, r)
@@ -90,7 +90,7 @@ func editorHandler(db *library.DB, root *os.Root) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(body.Bytes())
+		_, _ = w.Write(body.Bytes())
 	}
 	mux.HandleFunc("GET /manage/{$}", show)
 	mux.HandleFunc("GET /manage/books/{id}", show)

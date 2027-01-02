@@ -403,7 +403,8 @@ seconds, waiting for two matching observations before submitting a ticket.
   the ticket before retrying. A retry submits the ticket again.
 
 The importer handles standard and hardened ADEPT keys and preserves EPUB
-font obfuscation. It does not handle PassHash credentials, password-protected
+font obfuscation. Decrypted EPUB resources may total up to 1 GiB after
+expansion. It does not handle PassHash credentials, password-protected
 PDFs or other DRM systems.
 
 ### Embedded book metadata
@@ -487,14 +488,16 @@ Check the code and build a static executable with the following commands.
 gofmt -l .
 go mod tidy -diff
 go vet ./...
-go run github.com/securego/gosec/v2/cmd/gosec@v2.31.0 -quiet -include=G201,G202,G701 ./...
+go run github.com/securego/gosec/v2/cmd/gosec@v2.31.0 -quiet ./...
 go test -race ./...
 CGO_ENABLED=0 go build -trimpath -o ebook-manager .
 ```
 
-The pinned gosec checks flag SQL formatting, concatenation and untrusted
-input reaching SQL queries. Keep queries fixed and bind values using SQL
-parameters. The linter runs separately from the service dependencies.
+CI runs the pinned gosec version with all default checks and fails on any
+unsuppressed finding. Keep exceptions on the affected line with the rule ID
+and rationale. Legacy ADEPT signatures and EBX PDF reading require the
+algorithms specified by those formats. Keep queries fixed and bind values
+using SQL parameters. The linter runs separately from the service dependencies.
 
 GitHub Actions runs checks and builds the image on pushes and pull requests.
 Successful pushes to `main` update `ghcr.io/bryanwweber/ebook-manager:latest`.

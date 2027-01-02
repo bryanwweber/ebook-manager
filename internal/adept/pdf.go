@@ -42,7 +42,8 @@ func trailer(r io.ReaderAt, size int64) (parser.Dict, int64, error) {
 	if match == nil {
 		return nil, 0, errPDF
 	}
-	offset, err := strconv.ParseInt(string(match[1]), 10, 64)
+	prev, err := strconv.Atoi(string(match[1]))
+	offset := int64(prev)
 	if err != nil || offset >= size {
 		return nil, 0, errPDF
 	}
@@ -143,11 +144,11 @@ func appendLicense(file *os.File, size int64, rights []byte, resource string) er
 		rows := []byte{}
 		for _, row := range []struct {
 			offset int64
-			gen    int
-		}{{size + 1, ref.GenerationNumber}, {xref, 0}} {
+			gen    uint16
+		}{{size + 1, uint16(ref.GenerationNumber)}, {xref, 0}} {
 			rows = append(rows, 1)
 			rows = binary.BigEndian.AppendUint64(rows, uint64(row.offset))
-			rows = binary.BigEndian.AppendUint16(rows, uint16(row.gen))
+			rows = binary.BigEndian.AppendUint16(rows, row.gen)
 		}
 		delete(tr, "Filter")
 		delete(tr, "DecodeParms")
